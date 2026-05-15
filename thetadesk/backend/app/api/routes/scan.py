@@ -1,5 +1,8 @@
 import asyncio
+import json
 import httpx
+from datetime import date, timedelta
+from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
@@ -13,6 +16,25 @@ from app.services.ivr import get_iv_rank
 from app.services.volatility import get_rv_spread_simple
 
 router = APIRouter()
+
+_FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures"
+
+
+def _load_fixture(ticker: str) -> dict | None:
+    """Load pre-generated fixture for ticker; roll forward any expired contracts."""
+    path = _FIXTURES_DIR / f"{ticker.lower()}.json"
+    if not path.exists():
+        return None
+    data  = json.loads(path.read_text())
+    today = date.today()
+    for c in data.get("contracts", []):
+        exp = date.fromisoformat(c["expiration_date"])
+        # Roll forward in 4-week steps until at least 25 DTE
+        while (exp - today).days < 25:
+            exp += timedelta(weeks=4)
+        c["expiration_date"] = exp.isoformat()
+        c["dte"]             = (exp - today).days
+    return data
 
 
 class ScanRequest(BaseModel):
@@ -156,14 +178,17 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
     ticker = req.ticker.upper().strip()
 
     if mock:
-        data = dict(_MOCK_SCAN)
-        data["ticker"]           = ticker
+        data = _load_fixture(ticker)
+        if data is None:
+            # Fallback to hardcoded SPY snapshot for unknown tickers
+            data = dict(_MOCK_SCAN)
+            data["sparkline"]       = [510.2, 515.8, 512.3, 518.9, 522.1, 519.4, 525.3, 528.1, 527.5, 528.5]
+            data["ticker_ivr"]      = 62
+            data["put_call_skew"]   = 1.13
+            data["earnings_flag"]   = False
+            data["rv_iv_score_mod"] = 8
+        data["ticker"]            = ticker
         data["discovered_setups"] = discover_setups(ticker, data["price"], data["contracts"])
-        data["sparkline"]        = [510.2, 515.8, 512.3, 518.9, 522.1, 519.4, 525.3, 528.1, 527.5, 528.5]
-        data["ticker_ivr"]       = 62
-        data["put_call_skew"]    = 1.13
-        data["earnings_flag"]    = False
-        data["rv_iv_score_mod"]  = 8
         return data
 
     cache_key = f"scan:{ticker}"
