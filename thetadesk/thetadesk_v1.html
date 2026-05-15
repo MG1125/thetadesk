@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ThetaDesk — ETF Options Copilot</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-base: #080a0f;
+    --bg-panel: #0d1017;
+    --bg-card: #111520;
+    --bg-hover: #161c2a;
+    --bg-active: #1a2235;
+    --border: #1e2a3a;
+    --border-bright: #2a3a52;
+    --green: #00e87a;
+    --green-dim: #00b85e;
+    --green-glow: rgba(0,232,122,0.12);
+    --red: #ff4560;
+    --red-dim: #cc2040;
+    --red-glow: rgba(255,69,96,0.12);
+    --amber: #ffb020;
+    --amber-glow: rgba(255,176,32,0.12);
+    --blue: #4da6ff;
+    --blue-glow: rgba(77,166,255,0.1);
+    --text-primary: #e8edf5;
+    --text-secondary: #7a8fa8;
+    --text-dim: #3d5066;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  html, body { height: 100%; background: var(--bg-base); color: var(--text-primary); font-family: var(--mono); font-size: 13px; overflow: hidden; }
+  body::after {
+    content: ''; position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 4px);
+    pointer-events: none; z-index: 9999;
+  }
+  .app { display: grid; grid-template-rows: 48px 44px 1fr; height: 100vh; overflow: hidden; }
+
+  /* HEADER */
+  .header { display: flex; align-items: center; background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 0 20px; gap: 0; }
+  .logo { font-family: var(--sans); font-size: 17px; font-weight: 800; color: var(--green); letter-spacing: -0.5px; margin-right: 20px; }
+  .logo span { color: var(--text-secondary); font-weight: 400; }
+  .header-status { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--text-secondary); margin-right: auto; }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+  .header-meta { display: flex; gap: 24px; }
+  .hm-item { display: flex; flex-direction: column; align-items: flex-end; }
+  .hm-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); }
+  .hm-val { font-size: 12px; color: var(--text-primary); margin-top: 1px; }
+  .hm-val.pos { color: var(--green); }
+  .hm-val.neg { color: var(--red); }
+  .hm-val.warn { color: var(--amber); }
+
+  /* TICKER TAPE */
+  .ticker-tape { display: flex; align-items: center; background: var(--bg-panel); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+  .ticker-tape::-webkit-scrollbar { display: none; }
+  .ticker-item { display: flex; align-items: center; gap: 10px; padding: 0 18px; height: 100%; border-right: 1px solid var(--border); cursor: pointer; transition: background 0.15s; flex-shrink: 0; min-width: 140px; }
+  .ticker-item:hover { background: var(--bg-hover); }
+  .ticker-item.active { background: var(--bg-active); box-shadow: inset 0 -2px 0 var(--green); }
+  .ticker-sym { font-family: var(--sans); font-size: 13px; font-weight: 700; }
+  .ticker-right { display: flex; flex-direction: column; }
+  .ticker-price { font-size: 12px; }
+  .ticker-chg { font-size: 10px; }
+  .ticker-chg.pos { color: var(--green); }
+  .ticker-chg.neg { color: var(--red); }
+  .ticker-ivr { font-size: 9px; color: var(--text-dim); }
+
+  /* MAIN */
+  .main { display: grid; grid-template-columns: 308px 1fr 290px; overflow: hidden; }
+  .panel { border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .panel:last-child { border-right: none; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .panel-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-panel); z-index: 10; }
+  .panel-title { font-family: var(--sans); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-secondary); }
+  .panel-badge { font-size: 9px; background: var(--bg-active); color: var(--green); border: 1px solid var(--border-bright); padding: 2px 8px; border-radius: 20px; }
+
+  /* FILTER BAR */
+  .filter-bar { display: flex; gap: 5px; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  .f-btn { font-family: var(--mono); font-size: 9px; padding: 4px 10px; border-radius: 3px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; transition: all 0.15s; text-transform: uppercase; letter-spacing: 0.5px; }
+  .f-btn:hover { border-color: var(--border-bright); color: var(--text-primary); }
+  .f-btn.active { background: var(--green-glow); border-color: var(--green-dim); color: var(--green); }
+
+  /* TRADE CARDS */
+  .trade-card { margin: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card); cursor: pointer; transition: all 0.15s; overflow: hidden; position: relative; animation: fadeIn 0.2s ease forwards; }
+  .trade-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .trade-card.bull::before { background: var(--green); }
+  .trade-card.bear::before { background: var(--red); }
+  .trade-card.neutral::before { background: var(--amber); }
+  .trade-card:hover { border-color: var(--border-bright); background: var(--bg-hover); transform: translateX(2px); }
+  .trade-card.selected { border-color: var(--green-dim); background: var(--bg-active); box-shadow: 0 0 0 1px var(--green-dim), 0 4px 20px rgba(0,232,122,0.06); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+  .tc-top { display: flex; align-items: flex-start; justify-content: space-between; padding: 10px 12px 6px 15px; }
+  .tc-sym { font-family: var(--sans); font-size: 15px; font-weight: 700; }
+  .tc-strat-badge { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; padding: 2px 7px; border-radius: 2px; }
+  .tc-strat-badge.bull { background: var(--green-glow); color: var(--green); border: 1px solid var(--green-dim); }
+  .tc-strat-badge.bear { background: var(--red-glow); color: var(--red); border: 1px solid var(--red-dim); }
+  .tc-strat-badge.neutral { background: var(--amber-glow); color: var(--amber); border: 1px solid var(--amber); }
+  .mini-chart { display: flex; align-items: flex-end; gap: 2px; height: 24px; margin-top: 3px; }
+  .mini-bar { width: 4px; border-radius: 1px 1px 0 0; }
+
+  .tc-mid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; padding: 2px 15px 8px; }
+  .tc-stat { display: flex; flex-direction: column; }
+  .tc-stat .sl { font-size: 8px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-dim); }
+  .tc-stat .sv { font-size: 11px; margin-top: 1px; }
+  .sv.g { color: var(--green); }
+  .sv.r { color: var(--red); }
+  .sv.a { color: var(--amber); }
+
+  .tc-bottom { padding: 5px 15px 7px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); }
+  .tc-meta { font-size: 9px; color: var(--text-dim); }
+  .score-row { display: flex; align-items: center; gap: 5px; }
+  .score-track { width: 44px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .score-fill { height: 100%; border-radius: 2px; background: var(--green); }
+  .score-num { font-size: 9px; color: var(--text-secondary); }
+
+  /* DETAIL PANEL */
+  .detail-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-dim); gap: 10px; }
+  .detail-empty .di { font-size: 36px; opacity: 0.2; }
+
+  .detail-hero { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  .dh-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  .dh-sym { font-family: var(--sans); font-size: 26px; font-weight: 800; line-height: 1; }
+  .dh-sub { font-size: 10px; color: var(--text-secondary); margin-top: 4px; }
+  .dh-price .p { font-size: 20px; font-weight: 600; }
+  .dh-price .c { font-size: 12px; text-align: right; margin-top: 2px; }
+
+  .strategy-tag { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+
+  .ivr-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .ivr-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-dim); width: 66px; flex-shrink: 0; }
+  .ivr-track { flex: 1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .ivr-bar { height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+  .ivr-num { font-size: 10px; font-weight: 600; width: 28px; text-align: right; }
+
+  /* RR Section */
+  .section { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .sec-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim); margin-bottom: 10px; }
+  .rr-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 12px; }
+  .rr-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; }
+  .rr-lbl { font-size: 8px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-dim); margin-bottom: 3px; }
+  .rr-val { font-size: 15px; font-weight: 600; }
+  .rr-val.g { color: var(--green); }
+  .rr-val.r { color: var(--red); }
+  .rr-val.a { color: var(--amber); }
+  .rr-bar-outer { height: 8px; background: var(--border); border-radius: 4px; display: flex; overflow: hidden; }
+  .rr-loss-fill { background: var(--red); }
+  .rr-gain-fill { background: var(--green); margin-left: auto; }
+  .rr-be-line { text-align: center; font-size: 10px; color: var(--text-secondary); margin-top: 7px; }
+
+  /* Greeks */
+  .greeks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .greek-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; }
+  .gk-name { font-size: 12px; font-style: italic; color: var(--text-secondary); }
+  .gk-sub { font-size: 9px; color: var(--text-dim); margin-top: 2px; }
+  .gk-val { font-size: 13px; font-weight: 600; text-align: right; }
+
+  /* Thesis */
+  .thesis-box { font-size: 11px; line-height: 1.75; color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 4px; padding: 12px 14px; }
+  .thesis-box strong { color: var(--text-primary); font-weight: 600; }
+
+  /* Invalidation */
+  .inv-item, .caut-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+  .inv-icon { color: var(--red); flex-shrink: 0; margin-top: 1px; }
+  .caut-icon { color: var(--amber); flex-shrink: 0; margin-top: 1px; }
+  .subsection-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); margin: 10px 0 6px; }
+
+  /* Actions */
+  .action-row { padding: 14px 18px; display: flex; gap: 8px; }
+  .btn { font-family: var(--mono); font-size: 10px; padding: 9px 14px; border-radius: 4px; border: none; cursor: pointer; transition: all 0.15s; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; flex: 1; }
+  .btn-primary { background: var(--green); color: var(--bg-base); }
+  .btn-primary:hover { background: #00ffa0; box-shadow: 0 0 20px rgba(0,232,122,0.3); }
+  .btn-secondary { background: transparent; border: 1px solid var(--border-bright); color: var(--text-secondary); }
+  .btn-secondary:hover { border-color: var(--text-secondary); color: var(--text-primary); }
+  .btn-danger { background: transparent; border: 1px solid var(--red-dim); color: var(--red); }
+  .btn-danger:hover { background: var(--red-glow); }
+
+  /* Right panel */
+  .rules-list { padding: 10px 14px; }
+  .rule-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .rule-row:last-child { border-bottom: none; }
+  .rule-lbl { font-size: 10px; color: var(--text-secondary); }
+  .rule-badge { font-size: 9px; padding: 2px 8px; border-radius: 2px; font-weight: 600; }
+  .rb-ok { background: var(--green-glow); color: var(--green); }
+  .rb-warn { background: var(--amber-glow); color: var(--amber); }
+  .rb-fail { background: var(--red-glow); color: var(--red); }
+
+  .journal-list { padding: 8px 12px; }
+  .je { background: var(--bg-card); border: 1px solid var(--border); border-radius: 4px; padding: 9px 10px; margin-bottom: 7px; }
+  .je-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .je-sym { font-family: var(--sans); font-size: 13px; font-weight: 700; }
+  .je-date { font-size: 9px; color: var(--text-dim); margin-top: 2px; }
+  .je-strat { font-size: 9px; color: var(--text-secondary); }
+  .je-pnl { font-size: 13px; font-weight: 700; }
+  .je-pnl.pos { color: var(--green); }
+  .je-pnl.neg { color: var(--red); }
+  .je-note { font-size: 9px; color: var(--text-secondary); font-style: italic; margin-top: 7px; border-top: 1px solid var(--border); padding-top: 6px; line-height: 1.5; }
+
+  .perf-mini { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .perf-row { display: flex; justify-content: space-between; padding: 4px 0; }
+  .perf-lbl { font-size: 10px; color: var(--text-secondary); }
+  .perf-val { font-size: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app" id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const { useState } = React;
+const e = React.createElement;
+
+const TICKERS = [
+  { sym:'SPY', price:523.41, pct:+0.14, ivr:42, trend:'bull' },
+  { sym:'QQQ', price:441.88, pct:-0.30, ivr:61, trend:'neutral' },
+  { sym:'IWM', price:198.55, pct:+0.57, ivr:73, trend:'bull' },
+  { sym:'TLT', price:91.23,  pct:-0.48, ivr:55, trend:'bear' },
+  { sym:'XLK', price:208.17, pct:+0.43, ivr:38, trend:'bull' },
+  { sym:'XLE', price:87.44,  pct:-0.69, ivr:68, trend:'bear' },
+  { sym:'GLD', price:213.85, pct:+1.01, ivr:29, trend:'bull' },
+];
+
+const TRADES = [
+  {
+    id:1, sym:'SPY', strategy:'Put Credit Spread', bias:'bull',
+    expiry:'Jun 20', dte:34, strikes:'515 / 510', credit:1.22, maxLoss:378, maxGain:122,
+    prob:78, ivr:42, iv:0.148, delta:-0.18, theta:0.14, vega:-0.31, gamma:0.008, score:82,
+    price:523.41, be:'$513.78',
+    thesis:'<strong>SPY is holding above its 20-day SMA ($517.80)</strong> with declining put/call ratio and steady institutional flows. IV rank at 42 is moderate — credit spreads offer reasonable premium without overpaying on debit. The 515/510 spread sits $8 below current price and below major support. <strong>Theta decay accelerates materially over the next 3 weeks.</strong> Prefer this structure over a naked short put given current macro uncertainty.',
+    invalidation:['SPY closes below $516 (20-day SMA support)','Fed speaks hawkishly at May 22 FOMC minutes','Broad market gap-down greater than 1.5%'],
+    cautions:['CPI print scheduled May 14 — within this expiry window','Low-conviction open — wait for volume confirmation above $521'],
+    chart:[60,58,62,61,63,65,64,66,68,67,69,71,70,72,74],
+  },
+  {
+    id:2, sym:'IWM', strategy:'Iron Condor', bias:'neutral',
+    expiry:'Jun 20', dte:34, strikes:'205/210 · 192/187', credit:1.87, maxLoss:313, maxGain:187,
+    prob:71, ivr:73, iv:0.214, delta:-0.02, theta:0.22, vega:-0.58, gamma:0.004, score:77,
+    price:198.55, be:'$189.13 – $206.87',
+    thesis:'<strong>IWM has been range-bound between $192–$204 for 18 consecutive sessions</strong>, showing textbook consolidation. IV rank at 73 makes premium selling highly attractive — you\'re being well-compensated for providing liquidity. The iron condor body gives 4.2% cushion on each side. <strong>High vega position — best entered before any vol crush event.</strong> Small-cap sentiment remains neutral heading into earnings season.',
+    invalidation:['IWM breaks $204 resistance with strong volume','Russell rebalance announcement creates artificial flows','Macro risk-off rotation out of small caps'],
+    cautions:['Earnings season begins late June — monitor for individual holdings','Wider-than-ideal bid/ask on the wing contracts at scan time'],
+    chart:[55,57,54,56,58,57,59,58,60,58,59,57,58,59,60],
+  },
+  {
+    id:3, sym:'QQQ', strategy:'Bear Call Spread', bias:'bear',
+    expiry:'May 31', dte:16, strikes:'450 / 455', credit:0.88, maxLoss:412, maxGain:88,
+    prob:69, ivr:61, iv:0.182, delta:0.22, theta:0.19, vega:-0.28, gamma:0.011, score:65,
+    price:441.88, be:'$450.88',
+    thesis:'<strong>QQQ rejected off the $447 resistance zone twice this week</strong> with bearish RSI divergence on the 4-hour chart. IV rank at 61 rewards credit sellers. The 450/455 call spread sits above the 2-standard-deviation expected move. <strong>Short-dated — requires active monitoring given elevated gamma at 16 DTE.</strong> Only appropriate if macro backdrop remains cautious.',
+    invalidation:['QQQ breaks above $447 on strong volume','NVDA or MSFT gap higher on unexpected news','Market breadth improves sharply above 70% advancing'],
+    cautions:['16 DTE means gamma exposure is elevated — can move against you quickly','FOMC minutes release May 22 within the window','Lower-conviction entry — sizing down is appropriate'],
+    chart:[72,70,68,71,69,67,65,67,66,64,63,65,64,62,61],
+  },
+  {
+    id:4, sym:'TLT', strategy:'Cash-Secured Put', bias:'bull',
+    expiry:'Jun 20', dte:34, strikes:'88', credit:1.05, maxLoss:8895, maxGain:105,
+    prob:74, ivr:55, iv:0.172, delta:-0.24, theta:0.11, vega:-0.39, gamma:0.006, score:58,
+    price:91.23, be:'$86.95',
+    thesis:'<strong>TLT near multi-year lows with rate cut expectations slowly rebuilding</strong> as inflation data softens. Selling the 88-strike put collects $1.05 credit — effective cost basis of $86.95 if assigned, which represents strong long-term value. IV rank at 55 supports premium selling. <strong>This is a long-term mean-reversion thesis, not a short-term trade.</strong> Only use capital you are prepared to deploy into TLT ownership.',
+    invalidation:['Fed signals higher-for-longer stance extends beyond 2025','10Y yield breaks 4.8% to the upside decisively','TLT breaks and closes below $87 on heavy volume'],
+    cautions:['Capital intensive — requires ~$8,800 cash collateral per contract','Assignment risk is real — only enter if willing to hold TLT shares'],
+    chart:[40,38,36,38,35,33,34,32,31,33,32,30,31,29,28],
+  },
+  {
+    id:5, sym:'XLE', strategy:'Put Credit Spread', bias:'bull',
+    expiry:'Jun 6', dte:20, strikes:'84 / 79', credit:0.92, maxLoss:408, maxGain:92,
+    prob:72, ivr:68, iv:0.236, delta:-0.21, theta:0.16, vega:-0.42, gamma:0.009, score:70,
+    price:87.44, be:'$83.08',
+    thesis:'<strong>XLE is technically oversold after a 6-day pullback</strong> testing the $86–87 support zone that has held 3 times in 2024. IV rank at 68 is elevated for the energy sector — premium is rich relative to realized vol. The 84/79 spread gives $3.08 buffer below current price. <strong>Oil inventory data due Thursday — this spread is structured to survive a moderate downside reaction.</strong>',
+    invalidation:['WTI crude breaks below $75/barrel with momentum','XLE loses $86 support on a closing basis','Broad commodity selloff driven by demand concerns'],
+    cautions:['Energy is highly volatile around EIA inventory data (Thursday)','Geopolitical risk premium could evaporate on ceasefire news'],
+    chart:[65,68,66,70,69,67,64,62,63,61,60,58,59,57,56],
+  },
+];
+
+const RULES = [
+  { lbl:'Max position size (5% acct)', status:'ok' },
+  { lbl:'Daily loss limit ($500)', status:'ok' },
+  { lbl:'Earnings within expiry', status:'warn' },
+  { lbl:'Bid/ask spread < $0.10', status:'ok' },
+  { lbl:'Min open interest > 500', status:'ok' },
+  { lbl:'IV Rank > 30 for credit', status:'ok' },
+];
+
+const JOURNAL = [
+  { sym:'SPY', strat:'Iron Condor', pnl:+143, date:'Apr 28', note:'Closed at 76% max profit. Waited slightly too long on the wings — could have exited cleaner.' },
+  { sym:'QQQ', strat:'Bull Put Spread', pnl:-210, date:'Apr 21', note:'Broke my own thesis. Should have exited when QQQ lost the 20-day SMA. Let it run too long.' },
+  { sym:'IWM', strat:'Short Put', pnl:+88, date:'Apr 14', note:'Clean theta decay. Good entry on IV expansion day. Exited at 50% max — textbook.' },
+  { sym:'TLT', strat:'Bear Call Spread', pnl:+56, date:'Apr 7', note:'Quick win on rate news catalyst. 50% profit in 4 days. Rule-based exit worked.' },
+];
+
+function ivrColor(v) { return v>=70?'var(--red)':v>=50?'var(--amber)':'var(--green)'; }
+
+function MiniChart({data,bias}){
+  const mn=Math.min(...data),mx=Math.max(...data),rng=mx-mn||1;
+  const col=bias==='bull'?'#00e87a':bias==='bear'?'#ff4560':'#ffb020';
+  return e('div',{className:'mini-chart'},
+    data.map((v,i)=>e('div',{key:i,className:'mini-bar',
+      style:{height:`${((v-mn)/rng)*20+4}px`,background:i===data.length-1?col:col+'55'}}))
+  );
+}
+
+function App(){
+  const [activeTicker,setActiveTicker]=useState('SPY');
+  const [selected,setSelected]=useState(TRADES[0]);
+  const [filter,setFilter]=useState('ALL');
+
+  const filtered=filter==='ALL'?TRADES:TRADES.filter(t=>
+    filter==='BULL'?t.bias==='bull':filter==='BEAR'?t.bias==='bear':t.bias==='neutral');
+
+  const tick=TICKERS.find(t=>t.sym===activeTicker)||TICKERS[0];
+
+  return e('div',{className:'app'},
+
+    // HEADER
+    e('div',{className:'header'},
+      e('div',{className:'logo'},'THETA',e('span',null,'DESK')),
+      e('div',{className:'header-status'},e('div',{className:'dot-live'}),'NYSE MARKET OPEN'),
+      e('div',{className:'header-meta'},
+        e('div',{className:'hm-item'},e('div',{className:'hm-label'},'Portfolio'),e('div',{className:'hm-val'},'$24,814')),
+        e('div',{className:'hm-item'},e('div',{className:'hm-label'},'Day P&L'),e('div',{className:'hm-val pos'},'+$143.20')),
+        e('div',{className:'hm-item'},e('div',{className:'hm-label'},'Open Risk'),e('div',{className:'hm-val warn'},'$1,240')),
+        e('div',{className:'hm-item'},e('div',{className:'hm-label'},'Positions'),e('div',{className:'hm-val'},'2 / 5')),
+      )
+    ),
+
+    // TICKER TAPE
+    e('div',{className:'ticker-tape'},
+      TICKERS.map(t=>e('div',{key:t.sym,className:`ticker-item ${activeTicker===t.sym?'active':''}`,onClick:()=>setActiveTicker(t.sym)},
+        e('div',{className:'ticker-sym',style:{color:t.trend==='bull'?'var(--green)':t.trend==='bear'?'var(--red)':'var(--amber)'}},t.sym),
+        e('div',{className:'ticker-right'},
+          e('div',{className:'ticker-price'},`$${t.price.toFixed(2)}`),
+          e('div',{className:`ticker-chg ${t.pct>=0?'pos':'neg'}`},`${t.pct>=0?'+':''}${t.pct.toFixed(2)}%`),
+          e('div',{className:'ticker-ivr'},`IVR ${t.ivr} · IV ${(t.ivr/100*0.25+0.10).toFixed(2)}`)
+        )
+      ))
+    ),
+
+    // MAIN GRID
+    e('div',{className:'main'},
+
+      // LEFT: SCANNER
+      e('div',{className:'panel'},
+        e('div',{className:'panel-header'},
+          e('div',{className:'panel-title'},'Setup Scanner'),
+          e('div',{className:'panel-badge'},`${filtered.length} setups`)
+        ),
+        e('div',{className:'filter-bar'},
+          ['ALL','BULL','BEAR','NEUTRAL'].map(f=>e('button',{key:f,className:`f-btn ${filter===f?'active':''}`,onClick:()=>setFilter(f)},f))
+        ),
+        filtered.map((t,i)=>e('div',{
+          key:t.id,
+          className:`trade-card ${t.bias} ${selected?.id===t.id?'selected':''}`,
+          style:{animationDelay:`${i*0.05}s`},
+          onClick:()=>setSelected(t)
+        },
+          e('div',{className:'tc-top'},
+            e('div',null,
+              e('div',{className:'tc-sym'},t.sym),
+              e(MiniChart,{data:t.chart,bias:t.bias})
+            ),
+            e('div',{className:`tc-strat-badge ${t.bias}`},t.strategy.replace('Credit ','').replace('Cash-Secured ','CS-'))
+          ),
+          e('div',{className:'tc-mid'},
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'IVR'),e('div',{className:'sv',style:{color:ivrColor(t.ivr)}},t.ivr)),
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'Max Loss'),e('div',{className:'sv r'},`-$${t.maxLoss}`)),
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'Credit'),e('div',{className:'sv g'},`$${(t.credit*100).toFixed(0)}`)),
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'DTE'),e('div',{className:'sv'},t.dte)),
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'Prob'),e('div',{className:'sv g'},`${t.prob}%`)),
+            e('div',{className:'tc-stat'},e('div',{className:'sl'},'Θ/day'),e('div',{className:'sv g'},`+$${(t.theta*100).toFixed(0)}`)),
+          ),
+          e('div',{className:'tc-bottom'},
+            e('div',{className:'tc-meta'},`${t.expiry}  ·  ${t.strikes}`),
+            e('div',{className:'score-row'},
+              e('div',{className:'score-track'},e('div',{className:'score-fill',style:{width:`${t.score}%`}})),
+              e('div',{className:'score-num'},t.score)
+            )
+          )
+        ))
+      ),
+
+      // CENTER: DETAIL
+      e('div',{className:'panel',style:{borderRight:'1px solid var(--border)'}},
+        !selected
+          ? e('div',{className:'detail-empty'},e('div',{className:'di'},'◎'),e('p',null,'Select a setup'))
+          : e('div',{key:selected.id},
+
+            e('div',{className:'detail-hero'},
+              e('div',{className:'dh-top'},
+                e('div',null,
+                  e('div',{className:'dh-sym'},selected.sym),
+                  e('div',{className:'dh-sub'},`${selected.strategy}  ·  Exp ${selected.expiry}  ·  ${selected.dte} DTE`)
+                ),
+                e('div',{className:'dh-price'},
+                  e('div',{className:'p'},`$${selected.price}`),
+                  e('div',{className:'c',style:{color:tick.pct>=0?'var(--green)':'var(--red)'}},`${tick.pct>=0?'+':''}${tick.pct.toFixed(2)}% today`)
+                )
+              ),
+              e('div',{className:'strategy-tag',style:{
+                background:selected.bias==='bull'?'var(--green-glow)':selected.bias==='bear'?'var(--red-glow)':'var(--amber-glow)',
+                border:`1px solid ${selected.bias==='bull'?'var(--green-dim)':selected.bias==='bear'?'var(--red-dim)':'var(--amber)'}`,
+                color:selected.bias==='bull'?'var(--green)':selected.bias==='bear'?'var(--red)':'var(--amber)',
+              }},
+                e('span',null,selected.bias==='bull'?'▲':selected.bias==='bear'?'▼':'◆'),
+                selected.strategy
+              ),
+              [
+                {lbl:'IV Rank',val:selected.ivr,color:ivrColor(selected.ivr)},
+                {lbl:'Win Probability',val:selected.prob,color:'var(--blue)'},
+                {lbl:'Setup Score',val:selected.score,color:'var(--green)'},
+              ].map(b=>e('div',{key:b.lbl,className:'ivr-row'},
+                e('div',{className:'ivr-lbl'},b.lbl),
+                e('div',{className:'ivr-track'},e('div',{className:'ivr-bar',style:{width:`${b.val}%`,background:b.color}})),
+                e('div',{className:'ivr-num',style:{color:b.color}},b.val)
+              ))
+            ),
+
+            e('div',{className:'section'},
+              e('div',{className:'sec-title'},'▸ Risk / Reward'),
+              e('div',{className:'rr-grid'},
+                e('div',{className:'rr-box'},e('div',{className:'rr-lbl'},'Max Gain'),e('div',{className:'rr-val g'},`+$${selected.maxGain}`)),
+                e('div',{className:'rr-box'},e('div',{className:'rr-lbl'},'Max Loss'),e('div',{className:'rr-val r'},`-$${selected.maxLoss}`)),
+                e('div',{className:'rr-box'},e('div',{className:'rr-lbl'},'R:R Ratio'),e('div',{className:'rr-val a'},`1 : ${(selected.maxLoss/selected.maxGain).toFixed(1)}`)),
+              ),
+              e('div',{className:'rr-bar-outer'},
+                e('div',{className:'rr-loss-fill',style:{width:`${(selected.maxLoss/(selected.maxLoss+selected.maxGain))*100}%`}}),
+                e('div',{className:'rr-gain-fill',style:{width:`${(selected.maxGain/(selected.maxLoss+selected.maxGain))*100}%`}}),
+              ),
+              e('div',{className:'rr-be-line'},`Breakeven: ${selected.be}`)
+            ),
+
+            e('div',{className:'section'},
+              e('div',{className:'sec-title'},'▸ Position Greeks'),
+              e('div',{className:'greeks-grid'},
+                [
+                  {sym:'Δ Delta',val:selected.delta.toFixed(3),sub:'Directional exposure',color:Math.abs(selected.delta)>0.3?'var(--amber)':'var(--text-secondary)'},
+                  {sym:'Θ Theta',val:`+$${(selected.theta*100).toFixed(0)}/day`,sub:'Daily time decay',color:'var(--green)'},
+                  {sym:'ν Vega',val:selected.vega.toFixed(3),sub:'IV sensitivity',color:'var(--text-secondary)'},
+                  {sym:'Γ Gamma',val:selected.gamma.toFixed(4),sub:'Delta rate of change',color:selected.dte<21?'var(--red)':'var(--text-secondary)'},
+                ].map(g=>e('div',{key:g.sym,className:'greek-box'},
+                  e('div',null,e('div',{className:'gk-name'},g.sym),e('div',{className:'gk-sub'},g.sub)),
+                  e('div',{className:'gk-val',style:{color:g.color}},g.val)
+                ))
+              )
+            ),
+
+            e('div',{className:'section'},
+              e('div',{className:'sec-title'},'▸ AI Trade Thesis'),
+              e('div',{className:'thesis-box',dangerouslySetInnerHTML:{__html:selected.thesis}})
+            ),
+
+            e('div',{className:'section'},
+              e('div',{className:'sec-title'},'▸ Exit / Invalidation'),
+              selected.invalidation.map((s,i)=>e('div',{key:i,className:'inv-item'},e('span',{className:'inv-icon'},'✕'),e('span',null,s))),
+              e('div',{className:'subsection-title'},'Cautions'),
+              selected.cautions.map((s,i)=>e('div',{key:i,className:'caut-item'},e('span',{className:'caut-icon'},'⚠'),e('span',null,s)))
+            ),
+
+            e('div',{className:'action-row'},
+              e('button',{className:'btn btn-primary'},'+ Save to Journal'),
+              e('button',{className:'btn btn-secondary'},'Paper Trade'),
+              e('button',{className:'btn btn-danger'},'✕ Skip')
+            )
+          )
+      ),
+
+      // RIGHT: RULES + JOURNAL
+      e('div',{className:'panel'},
+        e('div',{className:'panel-header'},
+          e('div',{className:'panel-title'},'Risk Rules'),
+          e('div',{className:'panel-badge',style:{color:'var(--green)'}},'5 / 6 OK')
+        ),
+        e('div',{className:'rules-list'},
+          RULES.map((r,i)=>e('div',{key:i,className:'rule-row'},
+            e('div',{className:'rule-lbl'},r.lbl),
+            e('div',{className:`rule-badge rb-${r.status}`},r.status==='ok'?'✓ PASS':r.status==='warn'?'⚠ WARN':'✕ FAIL')
+          ))
+        ),
+
+        e('div',{className:'perf-mini'},
+          [
+            {lbl:'Monthly Win Rate',val:'71%',pos:true},
+            {lbl:'Avg Win',val:'+$118',pos:true},
+            {lbl:'Avg Loss',val:'-$210',pos:false},
+            {lbl:'Profit Factor',val:'1.82',pos:true},
+          ].map((r,i)=>e('div',{key:i,className:'perf-row'},
+            e('div',{className:'perf-lbl'},r.lbl),
+            e('div',{className:'perf-val',style:{color:r.pos?'var(--green)':'var(--red)'}},r.val)
+          ))
+        ),
+
+        e('div',{className:'panel-header',style:{position:'static',marginTop:'4px'}},
+          e('div',{className:'panel-title'},'Trade Journal'),
+          e('div',{className:'panel-badge'},'4 entries')
+        ),
+        e('div',{className:'journal-list'},
+          JOURNAL.map((j,i)=>e('div',{key:i,className:'je'},
+            e('div',{className:'je-top'},
+              e('div',null,
+                e('div',{className:'je-sym'},j.sym),
+                e('div',{className:'je-strat'},j.strat),
+                e('div',{className:'je-date'},j.date)
+              ),
+              e('div',{className:`je-pnl ${j.pnl>=0?'pos':'neg'}`},`${j.pnl>=0?'+':''}$${Math.abs(j.pnl)}`)
+            ),
+            e('div',{className:'je-note'},`"${j.note}"`)
+          ))
+        )
+      )
+    )
+  );
+}
+
+ReactDOM.render(e(App), document.getElementById('root'));
+</script>
+</body>
+</html>

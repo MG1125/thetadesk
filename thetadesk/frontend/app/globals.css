@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-base: #080a0f;
+  --bg-panel: #0d1017;
+  --bg-card: #111520;
+  --bg-hover: #161c2a;
+  --bg-active: #1a2235;
+  --border: #1e2a3a;
+  --border-bright: #2a3a52;
+  --green: #00e87a;
+  --green-dim: #00b85e;
+  --green-glow: rgba(0, 232, 122, 0.12);
+  --red: #ff4560;
+  --red-dim: #cc2040;
+  --red-glow: rgba(255, 69, 96, 0.12);
+  --amber: #ffb020;
+  --amber-glow: rgba(255, 176, 32, 0.12);
+  --blue: #4da6ff;
+  --blue-glow: rgba(77, 166, 255, 0.1);
+  --text-primary: #e8edf5;
+  --text-secondary: #7a8fa8;
+  --text-dim: #3d5066;
+  --mono: var(--font-mono, "JetBrains Mono", monospace);
+  --sans: var(--font-syne, "Syne", sans-serif);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+/* CRT scanline overlay */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.025) 2px,
+    rgba(0, 0, 0, 0.025) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+@keyframes pulse {
+  0%,
+  100% { opacity: 1; }
+  50%  { opacity: 0.3; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes shimmer {
+  0%, 100% { opacity: 0.35; }
+  50%       { opacity: 0.7; }
+}
+
+/* Thin scrollbars */
+::-webkit-scrollbar        { width: 4px; }
+::-webkit-scrollbar-track  { background: transparent; }
+::-webkit-scrollbar-thumb  { background: var(--border); border-radius: 2px; }
+*                          { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

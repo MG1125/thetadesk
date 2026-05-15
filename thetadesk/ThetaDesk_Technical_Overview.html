@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ThetaDesk — Technical Overview</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green:  #00b85a;
+    --blue:   #2563eb;
+    --amber:  #b45309;
+    --red:    #dc2626;
+    --ink:    #0f172a;
+    --mid:    #334155;
+    --dim:    #64748b;
+    --rule:   #e2e8f0;
+    --bg:     #ffffff;
+    --bg-alt: #f8fafc;
+    --mono:   'JetBrains Mono', monospace;
+    --sans:   'Syne', sans-serif;
+  }
+
+  body {
+    font-family: var(--mono);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 9pt;
+    line-height: 1.55;
+  }
+
+  /* ── Page layout ── */
+  .page {
+    width: 8.5in;
+    min-height: 11in;
+    padding: 0.55in 0.65in 0.5in;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  .page + .page {
+    border-top: 2px solid var(--rule);
+    page-break-before: always;
+  }
+
+  /* ── Header ── */
+  .doc-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-size: 22pt;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+    line-height: 1;
+  }
+
+  .logo span { color: var(--green); }
+
+  .doc-meta {
+    text-align: right;
+    font-size: 7.5pt;
+    color: var(--dim);
+    line-height: 1.6;
+  }
+
+  .doc-meta strong { color: var(--mid); }
+
+  /* ── Section headers ── */
+  h2 {
+    font-family: var(--sans);
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.8px;
+    color: var(--dim);
+    margin: 18px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  h2:first-of-type { margin-top: 0; }
+
+  /* ── Body copy ── */
+  p {
+    color: var(--mid);
+    margin-bottom: 7px;
+    font-size: 8.5pt;
+  }
+
+  /* ── Architecture grid ── */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: 1fr 24px 1fr 24px 1fr 24px 1fr;
+    gap: 0;
+    align-items: center;
+    margin: 10px 0 14px;
+  }
+
+  .arch-box {
+    background: var(--bg-alt);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+
+  .arch-box .lbl {
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--dim);
+    margin-bottom: 3px;
+  }
+
+  .arch-box .tech {
+    font-size: 8pt;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .arch-box .sub {
+    font-size: 7pt;
+    color: var(--dim);
+    margin-top: 2px;
+  }
+
+  .arch-arrow {
+    text-align: center;
+    font-size: 13pt;
+    color: var(--rule);
+    font-weight: 300;
+  }
+
+  /* ── Service table ── */
+  .svc-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 14px;
+    font-size: 8pt;
+  }
+
+  .svc-table th {
+    background: var(--ink);
+    color: white;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 5px 9px;
+    text-align: left;
+  }
+
+  .svc-table td {
+    padding: 5px 9px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+    color: var(--mid);
+  }
+
+  .svc-table tr:nth-child(even) td { background: var(--bg-alt); }
+
+  .svc-table td:first-child {
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    font-size: 7.5pt;
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 6.5pt;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 2px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .tag-green { background: #dcfce7; color: var(--green); }
+  .tag-blue  { background: #dbeafe; color: var(--blue);  }
+  .tag-amber { background: #fef3c7; color: var(--amber); }
+
+  /* ── Two-col layout ── */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 8px 0 14px;
+  }
+
+  /* ── Workflow ── */
+  .workflow {
+    counter-reset: step;
+    margin: 8px 0 14px;
+  }
+
+  .step {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 9px;
+    align-items: flex-start;
+  }
+
+  .step-num {
+    counter-increment: step;
+    content: counter(step);
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: white;
+    font-size: 7.5pt;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+
+  .step-body { flex: 1; }
+
+  .step-title {
+    font-weight: 700;
+    color: var(--ink);
+    font-size: 8.5pt;
+    margin-bottom: 2px;
+  }
+
+  .step-desc {
+    color: var(--mid);
+    font-size: 8pt;
+    line-height: 1.5;
+  }
+
+  /* ── Code block ── */
+  .code-block {
+    background: var(--bg-alt);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--green);
+    border-radius: 4px;
+    padding: 9px 12px;
+    font-size: 7.5pt;
+    line-height: 1.6;
+    color: var(--mid);
+    margin: 6px 0 12px;
+    white-space: pre;
+    overflow: hidden;
+  }
+
+  .code-block .k { color: var(--blue);  font-weight: 600; }
+  .code-block .v { color: var(--green); font-weight: 600; }
+  .code-block .c { color: var(--dim);   font-style: italic; }
+
+  /* ── Example output card ── */
+  .output-card {
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    overflow: hidden;
+    margin: 8px 0 12px;
+  }
+
+  .output-card-head {
+    background: var(--ink);
+    color: white;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 5px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .output-card-body {
+    padding: 9px 12px;
+    background: var(--bg-alt);
+    font-size: 8pt;
+    color: var(--mid);
+    line-height: 1.6;
+  }
+
+  .verdict {
+    display: inline-block;
+    font-size: 7pt;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 2px;
+    letter-spacing: 0.5px;
+  }
+
+  .verdict-enter { background: #dcfce7; color: var(--green); }
+
+  /* ── Regime pills ── */
+  .regime-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin: 8px 0 14px;
+  }
+
+  .regime-pill {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 7.5pt;
+  }
+
+  .regime-pill .name {
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 2px;
+  }
+
+  .regime-pill .opt {
+    color: var(--green);
+    font-size: 7pt;
+  }
+
+  /* ── Footer ── */
+  .doc-footer {
+    position: absolute;
+    bottom: 0.4in;
+    left: 0.65in;
+    right: 0.65in;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 7pt;
+    color: var(--dim);
+    border-top: 1px solid var(--rule);
+    padding-top: 6px;
+  }
+
+  /* ── Print ── */
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { margin: 0; }
+    .page + .page { border-top: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════ PAGE 1 -->
+<div class="page">
+
+  <div class="doc-header">
+    <div class="logo">Theta<span>Desk</span></div>
+    <div class="doc-meta">
+      <strong>Technical Overview</strong><br>
+      AI-Powered ETF Options Copilot<br>
+      Version 0.1 · May 2026
+    </div>
+  </div>
+
+  <h2>What It Is</h2>
+  <p>
+    ThetaDesk is a quantitative options research engine built for retail premium sellers.
+    It scans ETF options chains, classifies the current market regime, constructs and ranks
+    every viable defined-risk setup by expected value, scores them using Claude AI, and
+    generates plain-English trade briefs. The trader approves and executes every trade —
+    the engine handles the research layer.
+  </p>
+
+  <h2>System Architecture</h2>
+
+  <div class="arch-grid">
+    <div class="arch-box">
+      <div class="lbl">Data Layer</div>
+      <div class="tech">Polygon.io</div>
+      <div class="sub">Price · Options · VIX</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-box">
+      <div class="lbl">Quant Engine</div>
+      <div class="tech">Python FastAPI</div>
+      <div class="sub">Regime · Discovery · EV</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-box">
+      <div class="lbl">AI Analyst</div>
+      <div class="tech">Claude Sonnet</div>
+      <div class="sub">Score · Thesis · Brief</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-box">
+      <div class="lbl">Trader UI</div>
+      <div class="tech">Next.js 14</div>
+      <div class="sub">Review · Approve · Journal</div>
+    </div>
+  </div>
+
+  <h2>Core Services</h2>
+
+  <table class="svc-table">
+    <thead>
+      <tr><th>Service</th><th>What It Does</th><th>Output</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>market_data.py</td>
+        <td>Fetches ETF price (Polygon) and full options chain (yfinance + Black-Scholes Greeks)</td>
+        <td>Contracts array with Δ, Θ, ν, Γ, IV per strike</td>
+      </tr>
+      <tr>
+        <td>regime.py</td>
+        <td>Classifies market environment using VIX level, VIX/VIX3M term structure, and price vs 50-day MA</td>
+        <td>Regime label + optimal/avoid strategy lists</td>
+      </tr>
+      <tr>
+        <td>discovery.py</td>
+        <td>Constructs Short Put, Put Credit Spread, Call Credit Spread, and Iron Condor candidates across all delta targets and expiries. Scores by EV × regime affinity.</td>
+        <td>Top 10 setups ranked by expected value</td>
+      </tr>
+      <tr>
+        <td>scorer.py</td>
+        <td>Second-pass Claude re-rank of discovered setups. Deduplicates by strategy type before calling the API. System prompt is prompt-cached.</td>
+        <td>Score 0–100 + directional bias per setup</td>
+      </tr>
+      <tr>
+        <td>ivr.py</td>
+        <td>Computes real IV Rank using 90-day historical price data to derive a rolling realized vol range. Current IV is ranked as a percentile within that range.</td>
+        <td>IV Rank 0–100</td>
+      </tr>
+      <tr>
+        <td>volatility.py</td>
+        <td>Calculates 30-day realized vol vs. current implied vol. The spread (IV − RV) quantifies whether options are expensive relative to what the underlying actually does.</td>
+        <td>RV, IV, spread, edge signal, score modifier</td>
+      </tr>
+      <tr>
+        <td>report_service.py</td>
+        <td>On demand, generates a structured plain-English trade brief using Claude tool use. Explains the setup, math, regime context, invalidation, and management rules in non-jargon language.</td>
+        <td>Headline · Verdict · Plain-English one-pager</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Market Regime System</h2>
+  <div class="regime-grid">
+    <div class="regime-pill">
+      <div class="name">High Vol / Fear</div>
+      <div class="opt">✓ Put Credit Spread, Iron Condor</div>
+    </div>
+    <div class="regime-pill">
+      <div class="name">Low Vol Grind</div>
+      <div class="opt">✓ Debit Spreads, Calendars</div>
+    </div>
+    <div class="regime-pill">
+      <div class="name">Trending Bull</div>
+      <div class="opt">✓ Short Put, Put Credit Spread</div>
+    </div>
+    <div class="regime-pill">
+      <div class="name">Trending Bear</div>
+      <div class="opt">✓ Call Credit Spread</div>
+    </div>
+    <div class="regime-pill">
+      <div class="name">Mean Reverting</div>
+      <div class="opt">✓ Iron Condor, Credit Spreads</div>
+    </div>
+    <div class="regime-pill">
+      <div class="name">Transitional</div>
+      <div class="opt">✓ Put Credit Spread only</div>
+    </div>
+  </div>
+
+  <div class="doc-footer">
+    <span>ThetaDesk v0.1 — Technical Overview</span>
+    <span>Page 1 of 2</span>
+    <span>Confidential</span>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════ PAGE 2 -->
+<div class="page">
+
+  <div class="doc-header">
+    <div class="logo">Theta<span>Desk</span></div>
+    <div class="doc-meta">
+      <strong>Example Workflow</strong><br>
+      SPY · Mean Reverting Regime<br>
+      May 2026
+    </div>
+  </div>
+
+  <h2>End-to-End Workflow: SPY Iron Condor</h2>
+  <p>
+    The following traces a complete analysis from ticker selection to trade decision,
+    using SPY in a mean-reverting market environment as the example.
+  </p>
+
+  <div class="workflow">
+
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <div class="step-title">Ticker Selected → Regime + Scan Run in Parallel</div>
+        <div class="step-desc">
+          User clicks SPY in the ticker tape. Two async calls fire simultaneously:
+          <code>GET /api/regime/SPY</code> classifies market conditions while
+          <code>POST /api/scan</code> fetches the full options chain from yfinance with
+          Black-Scholes Greeks computed inline.
+        </div>
+      </div>
+    </div>
+
+    <div class="output-card">
+      <div class="output-card-head">
+        <span>Regime Classification — SPY</span>
+        <span class="tag tag-blue">Mean Reverting</span>
+      </div>
+      <div class="output-card-body">
+        VIX: 16.4 &nbsp;·&nbsp; VIX3M: 17.8 &nbsp;·&nbsp;
+        Term Structure: 0.921 (contango) &nbsp;·&nbsp;
+        Price vs 50d MA: +1.2% &nbsp;·&nbsp; IV Rank: 44<br>
+        <strong>Optimal:</strong> Iron Condor, Put Credit Spread, Call Credit Spread &nbsp;·&nbsp;
+        <strong>Avoid:</strong> Directional Debit Spreads
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <div class="step-title">Discovery Engine Constructs All Candidates</div>
+        <div class="step-desc">
+          <code>discovery.py</code> iterates every expiry in the 20–52 DTE window, constructs
+          Short Put, Put Credit Spread, Call Credit Spread, and Iron Condor structures at four
+          delta targets (0.15, 0.20, 0.25, 0.30), calculates Expected Value and half-Kelly sizing
+          for each, then suppresses any strategy on the regime's avoid list.
+        </div>
+      </div>
+    </div>
+
+    <div class="code-block"><span class="c"># EV calculation for each candidate</span>
+EV  = (P_profit × credit) − (P_loss × (max_loss − credit))
+<span class="c"># P_profit ≈ 1 − |short_delta|</span>
+
+Kelly = max(0, (b × p − q) / b) × 0.5   <span class="c"># half-Kelly, capped 25%</span>
+<span class="c"># b = credit / net_loss,  p = win probability</span></div>
+
+    <div class="step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <div class="step-title">Claude Re-ranks by Score (Pass 2)</div>
+        <div class="step-desc">
+          Top candidates are batched into a single Claude call (<code>POST /api/score-batch</code>).
+          Claude evaluates IVR level, probability of profit, theta efficiency, DTE positioning,
+          and delta distance — returning a 0–100 score and directional bias for each. The system
+          prompt is prompt-cached, so only the setup data is billed per call.
+        </div>
+      </div>
+    </div>
+
+    <div class="output-card">
+      <div class="output-card-head">
+        <span>Top Ranked Setup — Scanner Output</span>
+        <span class="tag tag-green">Score 82</span>
+      </div>
+      <div class="output-card-body">
+        <strong>SPY Iron Condor</strong> &nbsp;·&nbsp; Jun 20 (38 DTE) &nbsp;·&nbsp;
+        $510/$515 · $535/$540<br>
+        Credit: $1.84 &nbsp;·&nbsp; Max Gain: $184 &nbsp;·&nbsp; Max Loss: $316 &nbsp;·&nbsp;
+        Win Prob: 72% &nbsp;·&nbsp; EV: +$1.42<br>
+        Delta: −0.02 &nbsp;·&nbsp; Theta: +$0.19/day &nbsp;·&nbsp;
+        Kelly Size: 3.1% of account
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <div class="step-title">Card Click → AI Thesis Auto-Generates</div>
+        <div class="step-desc">
+          Selecting the Iron Condor card fires <code>POST /api/thesis</code>. Claude analyzes
+          the Greeks, credit vs. 1-sigma expected move, and IV context — returning a 2–3 sentence
+          data-grounded thesis, three specific invalidation levels, and 2–3 risk cautions.
+          The system prompt is prompt-cached; only the contract data varies per call.
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">5</div>
+      <div class="step-body">
+        <div class="step-title">"◎ Brief" Button → Plain-English Report</div>
+        <div class="step-desc">
+          On demand, <code>POST /api/report</code> generates the full trade brief — including
+          the regime context, plain-English setup explanation, the math in dollar terms,
+          and concrete management rules. Uses Claude tool use with a structured schema
+          to guarantee consistent output format.
+        </div>
+      </div>
+    </div>
+
+    <div class="output-card">
+      <div class="output-card-head">
+        <span>Trade Brief — Plain-English Output</span>
+        <span class="verdict verdict-enter">ENTER</span>
+      </div>
+      <div class="output-card-body">
+        <strong>SPY Iron Condor — Clear Edge in Range-Bound Market</strong><br><br>
+        <em>The Setup:</em> Think of this as collecting rent from both sides of the market.
+        You receive $184 upfront, and as long as SPY stays between $515 and $535 by June 20,
+        you keep the full amount. Your maximum risk is $316 if SPY breaks decisively in
+        either direction.<br><br>
+        <em>Why Now:</em> SPY has been range-bound for three weeks, trading within a 2% band
+        while VIX sits at 16.4 — calm but not compressed. The term structure is in contango
+        (normal), and IV rank at 44 means options are moderately priced. The mean-reverting
+        regime favors structures that profit from time passing rather than a directional call.<br><br>
+        <em>Management Rules:</em> Close at 50% of max profit ($92). Exit immediately if SPY
+        closes outside either short strike. Do not hold past 21 DTE.
+      </div>
+    </div>
+
+  </div>
+
+  <h2>API Response Times (Approximate)</h2>
+  <div class="two-col">
+    <table class="svc-table">
+      <thead><tr><th>Endpoint</th><th>Typical Latency</th></tr></thead>
+      <tbody>
+        <tr><td>/api/scan (mock)</td><td>&lt; 50ms (cached)</td></tr>
+        <tr><td>/api/scan (live)</td><td>2–6s (yfinance)</td></tr>
+        <tr><td>/api/regime</td><td>1–3s (first call)</td></tr>
+        <tr><td>/api/score-batch</td><td>1–2s (Claude)</td></tr>
+      </tbody>
+    </table>
+    <table class="svc-table">
+      <thead><tr><th>Endpoint</th><th>Typical Latency</th></tr></thead>
+      <tbody>
+        <tr><td>/api/thesis</td><td>3–6s (Claude)</td></tr>
+        <tr><td>/api/report</td><td>4–8s (Claude)</td></tr>
+        <tr><td>Cache hit (any)</td><td>&lt; 5ms</td></tr>
+        <tr><td>Claude prompt cache</td><td>~60% token savings</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="doc-footer">
+    <span>ThetaDesk v0.1 — Technical Overview</span>
+    <span>Page 2 of 2</span>
+    <span>Confidential</span>
+  </div>
+</div>
+
+</body>
+</html>
