@@ -97,24 +97,31 @@ def test_spread_rejected_when_credit_too_small():
 
 # ── EV and Kelly ──────────────────────────────────────────────────────────────
 
+def test_ev_formula():
+    assert d._ev(1.00, 4.00, 0.85) == pytest.approx(0.25)
+
+
 def test_ev_negative_for_far_otm_low_credit():
     # 95% PoP but tiny credit vs. a large loss should not look like free money.
     assert d._ev(0.10, 4.90, 0.95) < 0
 
 
 def test_kelly_zero_when_ev_not_positive():
-    assert d._kelly(-0.1, 1.0, 4.0) == 0.0
-    assert d._kelly(0.0, 1.0, 4.0) == 0.0
+    # 1.00 credit vs 4.00 net risk breaks even at 80% PoP.
+    assert d._kelly(0.70, 1.0, 4.0) == 0.0
+    assert d._kelly(0.80, 1.0, 4.0) == 0.0
+
+
+def test_kelly_zero_for_degenerate_inputs():
+    assert d._kelly(0.9, 0.0, 4.0) == 0.0
+    assert d._kelly(0.9, 1.0, 0.0) == 0.0
+    assert d._kelly(1.0, 1.0, 4.0) == 0.0
 
 
 def test_kelly_is_capped_at_quarter():
-    assert d._kelly(10.0, 9.0, 10.0) <= 0.25
+    assert d._kelly(0.99, 9.0, 1.0) == 0.25
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug: discover_setups passes max_loss already net of credit, and _ev "
-    "subtracts credit again, so EV overstates by (1-p)*credit."
-))
 def test_ev_of_spread_matches_textbook_formula(simple_chain):
     s = d._put_credit_spread(simple_chain, "2026-06-19", 0.30, "T", 100.0)
     p = s["prob"] / 100
@@ -122,21 +129,19 @@ def test_ev_of_spread_matches_textbook_formula(simple_chain):
     assert s["ev"] == pytest.approx(expected, abs=1e-4)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug: _kelly derives win probability from the payoff ratio instead of "
-    "PoP, so it is 0 for any spread whose credit is below its net risk."
-))
 def test_kelly_positive_for_positive_ev_spread():
-    # 1.00 credit on a 5-wide spread at 85% PoP: EV = .85*1 - .15*4 = +0.25.
-    ev = 0.85 * 1.00 - 0.15 * 4.00
-    assert ev > 0
-    assert d._kelly(ev, 1.00, 5.00) > 0
+    # 1.00 credit, 4.00 net risk, 85% PoP: EV = .85*1 - .15*4 = +0.25.
+    # b = 0.25, full Kelly = (0.25*0.85 - 0.15) / 0.25 = 0.25, half = 0.125.
+    assert d._kelly(0.85, 1.00, 4.00) == pytest.approx(0.125)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug: iron condor PoP averages the two sides; it should be about "
-    "1 - (|put delta| + |call delta|)."
-))
+def test_spread_kelly_uses_pop(simple_chain):
+    s = d._put_credit_spread(simple_chain, "2026-06-19", 0.20, "T", 100.0)
+    # 90/85 put spread: credit 0.50, net risk 4.50, PoP 80% -> negative EV.
+    assert s["ev"] < 0
+    assert s["kelly"] == 0.0
+
+
 def test_iron_condor_prob_accounts_for_both_sides(simple_chain):
     s = d._iron_condor(simple_chain, "2026-06-19", 0.30, 0.30, "T", 100.0)
     assert s["prob"] == 40
@@ -181,10 +186,6 @@ def test_discover_boosts_optimal_strategies(simple_chain):
     assert scored == sorted(scored, reverse=True)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug: the discovery cache key ignores the regime, so a second call "
-    "within 10 minutes returns the first call's unfiltered result."
-))
 def test_discover_cache_respects_regime(simple_chain):
     d.discover_setups("T", 100.0, simple_chain)
     regime = {"avoid_strategies": ["Short Put"], "optimal_strategies": []}

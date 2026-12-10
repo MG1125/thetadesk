@@ -13,6 +13,7 @@ from app.services.market_data import (
 from app.services.cache import get_cached, set_cached
 from app.services.discovery import discover_setups
 from app.services.ivr import get_iv_rank
+from app.services.regime import classify_regime, offline_regime
 from app.services.volatility import get_rv_spread_simple
 
 router = APIRouter()
@@ -188,7 +189,11 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
             data["earnings_flag"]   = False
             data["rv_iv_score_mod"] = 8
         data["ticker"]            = ticker
-        data["discovered_setups"] = discover_setups(ticker, data["price"], data["contracts"])
+        # Mock mode stays offline: use the fixture's regime if it has one,
+        # otherwise the same defaults classify_regime falls back to.
+        regime                    = data.get("regime") or offline_regime()
+        data["regime"]            = regime
+        data["discovered_setups"] = discover_setups(ticker, data["price"], data["contracts"], regime)
         return data
 
     cache_key = f"scan:{ticker}"
@@ -197,12 +202,13 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
         return cached
 
     try:
-        snapshot, sparkline = await asyncio.gather(
+        snapshot, sparkline, regime = await asyncio.gather(
             get_stock_snapshot(ticker),
             get_sparkline(ticker),
+            classify_regime(ticker),
         )
         contracts  = await get_options_chain(ticker, snapshot["price"])
-        discovered = discover_setups(ticker, snapshot["price"], contracts)
+        discovered = discover_setups(ticker, snapshot["price"], contracts, regime)
         skew       = compute_put_call_skew(contracts)
 
         avg_iv  = (
@@ -223,6 +229,7 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
             "change_pct":        snapshot["change_pct"],
             "contracts":         contracts,
             "discovered_setups": discovered,
+            "regime":            regime,
             "sparkline":         sparkline,
             "ticker_ivr":        ivr_val,
             "put_call_skew":     skew,
