@@ -111,29 +111,17 @@ def _classify(vix: float, term_structure: float, price_vs_ma50: float, rv_iv_spr
     return "TRANSITIONAL"
 
 
-async def classify_regime(symbol: str, rv_iv_spread: float = 0.0) -> dict:
-    cache_key = f"regime:{symbol}"
-    cached = get_cached(cache_key)
-    if cached:
-        return cached
+_FALLBACK_VIX = {"vix": 18.0, "vix3m": 19.0, "term_structure": 0.95, "contango": True}
 
-    vix_data, price_vs_ma50 = await asyncio.gather(
-        get_vix_data(),
-        _get_price_vs_ma50(symbol),
-        return_exceptions=True,
-    )
 
-    if isinstance(vix_data, Exception):
-        vix_data = {"vix": 18.0, "vix3m": 19.0, "term_structure": 0.95, "contango": True}
-    if isinstance(price_vs_ma50, Exception):
-        price_vs_ma50 = 0.0
-
+def build_regime(vix_data: dict, price_vs_ma50: float, rv_iv_spread: float = 0.0) -> dict:
+    """Classify from already-fetched inputs and return the API regime payload."""
     vix            = vix_data.get("vix", 18.0)
     term_structure = vix_data.get("term_structure", 0.95)
     regime_key     = _classify(vix, term_structure, price_vs_ma50, rv_iv_spread)
     info           = REGIME_MAP[regime_key]
 
-    result = {
+    return {
         "regime":             regime_key,
         "label":              info["label"],
         "color":              info["color"],
@@ -150,5 +138,29 @@ async def classify_regime(symbol: str, rv_iv_spread: float = 0.0) -> dict:
         },
     }
 
+
+def offline_regime() -> dict:
+    """Regime built from the same defaults used when live data is unavailable."""
+    return build_regime(_FALLBACK_VIX, 0.0)
+
+
+async def classify_regime(symbol: str, rv_iv_spread: float = 0.0) -> dict:
+    cache_key = f"regime:{symbol}"
+    cached = get_cached(cache_key)
+    if cached:
+        return cached
+
+    vix_data, price_vs_ma50 = await asyncio.gather(
+        get_vix_data(),
+        _get_price_vs_ma50(symbol),
+        return_exceptions=True,
+    )
+
+    if isinstance(vix_data, Exception):
+        vix_data = _FALLBACK_VIX
+    if isinstance(price_vs_ma50, Exception):
+        price_vs_ma50 = 0.0
+
+    result = build_regime(vix_data, price_vs_ma50, rv_iv_spread)
     set_cached(cache_key, result)
     return result
