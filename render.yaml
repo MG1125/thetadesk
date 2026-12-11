@@ -1,0 +1,19 @@
+# Render Blueprint: one web service running the whole app.
+# Secrets are marked sync:false so Render asks for them in the dashboard;
+# they are never stored in this repo.
+services:
+  - type: web
+    name: thetadesk
+    runtime: docker
+    rootDir: thetadesk
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: POLYGON_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
