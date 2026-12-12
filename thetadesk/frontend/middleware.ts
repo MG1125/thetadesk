@@ -23,6 +23,8 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Health check stays public so the host can tell the app is up.
-  matcher: ["/((?!healthz|_next/static|_next/image|favicon.ico).*)"],
+  // Health check stays public so the host can tell the app is up. App icons and
+  // the web manifest are public too: iOS fetches them without credentials when
+  // adding the app to the Home Screen.
+  matcher: ["/((?!healthz|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|manifest.webmanifest).*)"],
 };
