@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.services.market_data import (
-    get_stock_snapshot, get_options_chain,
+    get_stock_snapshot, get_options_chain_with_source,
     get_sparkline, compute_put_call_skew, check_earnings_flag,
 )
 from app.services.cache import get_cached, set_cached
@@ -208,7 +208,7 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
             get_sparkline(ticker),
             classify_regime(ticker),
         )
-        contracts  = await get_options_chain(ticker, snapshot["price"])
+        contracts, chain_source = await get_options_chain_with_source(ticker, snapshot["price"])
         discovered = discover_setups(ticker, snapshot["price"], contracts, regime)
         skew       = compute_put_call_skew(contracts)
 
@@ -229,6 +229,7 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
             "price":             snapshot["price"],
             "change_pct":        snapshot["change_pct"],
             "contracts":         contracts,
+            "chain_source":      chain_source,
             "discovered_setups": discovered,
             "regime":            regime,
             "sparkline":         sparkline,

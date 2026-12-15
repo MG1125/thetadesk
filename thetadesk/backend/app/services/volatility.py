@@ -1,103 +1,32 @@
-import asyncio
 import math
-import numpy as np
-from datetime import datetime, timedelta
-from polygon import RESTClient
 from app.services.cache import get_cached, set_cached
-from app.config import POLYGON_API_KEY
 from app.services.polygon_client import get_daily_closes
 
-_POLYGON_BASE = "https://api.polygon.io"
 
 
-def get_realized_volatility(symbol: str, window: int = 30) -> float:
-    cache_key = f"rv:{symbol}:{window}"
-    cached = get_cached(cache_key)
-    if cached:
-        return cached
+async def get_rv_iv_spread(symbol: str) -> dict:
+    """
+    30-day realized vol vs near-the-money implied vol (25-50 DTE calls).
+    RV comes from the shared Polygon daily bars; IV from the options chain
+    (Polygon snapshot, Cboe or yfinance, whichever works).
+    """
+    # Imported here to avoid a circular import (market_data imports polygon).
+    from app.services.market_data import get_options_chain, get_stock_snapshot
 
-    client = RESTClient(POLYGON_API_KEY)
-    end_date = datetime.today().strftime("%Y-%m-%d")
-    start_date = (datetime.today() - timedelta(days=window * 2)).strftime("%Y-%m-%d")
+    snapshot  = await get_stock_snapshot(symbol)
+    spot      = snapshot["price"]
+    contracts = await get_options_chain(symbol, spot)
+    atm = sorted(
+        (c for c in contracts
+         if c.get("contract_type") == "call" and c.get("iv") and c.get("strike")
+         and abs(c["strike"] - spot) / spot <= 0.02),
+        key=lambda c: abs(c["strike"] - spot),
+    )[:5]
+    if not atm:
+        raise ValueError(f"No near-the-money IV found for {symbol}")
+    iv = round(sum(c["iv"] for c in atm) / len(atm), 4)
 
-    aggs = client.get_aggs(
-        ticker=symbol,
-        multiplier=1,
-        timespan="day",
-        from_=start_date,
-        to=end_date,
-        limit=window + 10,
-    )
-
-    closes = [bar.close for bar in aggs][-window:]
-
-    if len(closes) < 2:
-        raise ValueError(f"Not enough price data for {symbol}")
-
-    log_returns = np.diff(np.log(closes))
-    rv = round(float(np.std(log_returns, ddof=1) * np.sqrt(252)), 4)
-
-    set_cached(cache_key, rv)
-    return rv
-
-
-def get_implied_volatility(symbol: str) -> float:
-    cache_key = f"iv:{symbol}"
-    cached = get_cached(cache_key)
-    if cached:
-        return cached
-
-    client = RESTClient(POLYGON_API_KEY)
-    snapshot = client.get_snapshot_ticker("stocks", symbol)
-    spot_price = snapshot.day.close
-
-    options = client.list_snapshot_options_chain(
-        underlying_asset=symbol,
-        params={
-            "contract_type": "call",
-            "strike_price_gte": spot_price * 0.98,
-            "strike_price_lte": spot_price * 1.02,
-            "expiration_date_gte": (datetime.today() + timedelta(days=20)).strftime("%Y-%m-%d"),
-            "expiration_date_lte": (datetime.today() + timedelta(days=45)).strftime("%Y-%m-%d"),
-            "limit": 5,
-        },
-    )
-
-    iv_values = [o.implied_volatility for o in options if o.greeks and o.implied_volatility]
-
-    if not iv_values:
-        raise ValueError(f"No IV data found for {symbol}")
-
-    iv = round(float(np.mean(iv_values)), 4)
-    set_cached(cache_key, iv)
-    return iv
-
-
-def get_rv_iv_spread(symbol: str) -> dict:
-    rv = get_realized_volatility(symbol)
-    iv = get_implied_volatility(symbol)
-    spread = round(iv - rv, 4)
-
-    if spread >= 0.08:
-        score_mod, signal, edge = 15, "Strong vol premium — clear credit edge", True
-    elif spread >= 0.04:
-        score_mod, signal, edge = 8, "Moderate vol premium — credit edge present", True
-    elif spread >= 0.00:
-        score_mod, signal, edge = 2, "Minimal vol premium — edge is thin", True
-    elif spread >= -0.04:
-        score_mod, signal, edge = -8, "IV below realized vol — credit edge absent", False
-    else:
-        score_mod, signal, edge = -15, "IV well below realized vol — avoid credit strategies", False
-
-    return {
-        "symbol": symbol,
-        "rv": rv,
-        "iv": iv,
-        "spread": spread,
-        "edge": edge,
-        "signal": signal,
-        "score_mod": score_mod,
-    }
+    return await get_rv_spread_simple(symbol, iv) | {"iv": iv}
 
 
 # ── Async free-tier RV/IV spread (uses Polygon aggs, no options tier needed) ─

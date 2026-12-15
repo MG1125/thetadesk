@@ -83,7 +83,7 @@ def test_live_scan_fetches_regime_and_filters(monkeypatch):
         return [1.0, 2.0]
 
     async def chain(_, __):
-        return fixture["contracts"]
+        return fixture["contracts"], "cboe"
 
     async def regime(_):
         return {"regime": "TRENDING_BULL", "avoid_strategies": ["Call Credit Spread"],
@@ -100,7 +100,7 @@ def test_live_scan_fetches_regime_and_filters(monkeypatch):
 
     for name, fn in {
         "get_stock_snapshot": snapshot, "get_sparkline": sparkline,
-        "get_options_chain": chain, "classify_regime": regime,
+        "get_options_chain_with_source": chain, "classify_regime": regime,
         "get_iv_rank": ivr, "get_rv_spread_simple": rv, "check_earnings_flag": earnings,
     }.items():
         monkeypatch.setattr(scan_route, name, fn)
@@ -109,5 +109,6 @@ def test_live_scan_fetches_regime_and_filters(monkeypatch):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["regime"]["regime"] == "TRENDING_BULL"
+    assert body["chain_source"] == "cboe"
     strategies = [s["strategy"] for s in body["discovered_setups"]]
     assert strategies and "Call Credit Spread" not in strategies
