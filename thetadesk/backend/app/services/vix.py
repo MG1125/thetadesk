@@ -1,5 +1,5 @@
 """
-VIX level and term structure via Cboe delayed quotes, with yfinance as a
+VIX level and term structure via Tradier, then Cboe, with yfinance as a
 fallback (Yahoo rate-limits cloud hosts such as Render).
 Term structure ratio = VIX / VIX3M.
 < 1.0 = contango (normal, calm), > 1.0 = backwardation (fear spike).
@@ -7,7 +7,7 @@ Term structure ratio = VIX / VIX3M.
 
 import asyncio
 import yfinance as yf
-from app.services import cboe
+from app.services import cboe, tradier
 from app.services.cache import get_cached, set_cached
 
 
@@ -38,13 +38,25 @@ async def _fetch_vix_cboe() -> dict:
     return _summarize(vix, vix3m)
 
 
+async def _fetch_vix_tradier() -> dict:
+    if not tradier.enabled():
+        raise RuntimeError("TRADIER_API_TOKEN is not set")
+    q = await tradier.get_quotes(["VIX", "VIX3M"])
+    return _summarize(q["VIX"], q["VIX3M"])
+
+
 async def get_vix_data() -> dict:
     cached = get_cached("vix:data")
     if cached:
         return cached
-    try:
-        result = await _fetch_vix_cboe()
-    except Exception:
+    result = None
+    for source in (_fetch_vix_tradier, _fetch_vix_cboe):
+        try:
+            result = await source()
+            break
+        except Exception:
+            continue
+    if result is None:
         result = await asyncio.to_thread(_fetch_vix_yf)
     set_cached("vix:data", result)
     return result

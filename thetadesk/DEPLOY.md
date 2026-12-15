@@ -26,3 +26,14 @@ Every push to `main` redeploys automatically.
   new tickers within a minute can still return a "rate limit" error; wait a
   minute and retry, or upgrade the plan. Optional `POLYGON_BASE_URL` switches the
   host (default `https://api.polygon.io`; `https://api.massive.com` also works).
+- **Options data comes from Tradier.** Cboe and Yahoo block cloud hosts like
+  Render, and the free Polygon/Massive plan has no options data. To set it up:
+  1. Open a Tradier brokerage account at https://tradier.com (free).
+  2. In Tradier, go to Settings → API Access and create an access token.
+  3. In Render, open the `thetadesk` service → **Environment** → add
+     `TRADIER_API_TOKEN` with that token → **Save, rebuild and deploy**.
+  A sandbox token (Tradier developer account) also works if you add
+  `TRADIER_ENV=sandbox`; its quotes are 15 minutes delayed and IV is computed
+  from the bid/ask mid.
+  The scan tries Polygon options (paid plans only), then Tradier, then Cboe,
+  then Yahoo. The scan response's `chain_source` says which one answered.
