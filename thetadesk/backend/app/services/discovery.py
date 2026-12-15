@@ -54,21 +54,27 @@ def _long_leg(contracts: list[dict], ctype: str, expiry: str, short_strike: floa
 # ── EV and Kelly ─────────────────────────────────────────────────────────────
 
 def _ev(credit: float, max_loss: float, prob_profit: float) -> float:
-    prob_loss = 1.0 - prob_profit
-    return (prob_profit * credit) - (prob_loss * (max_loss - credit))
+    """Expected value per share of a defined-outcome credit trade.
+
+    ``credit`` is the premium kept on a win; ``max_loss`` is the loss on a
+    loss, already net of that credit (e.g. spread width - credit).
+    """
+    return (prob_profit * credit) - ((1.0 - prob_profit) * max_loss)
 
 
-def _kelly(ev: float, credit: float, max_loss: float) -> float:
-    if ev <= 0 or credit <= 0 or max_loss <= 0:
+def _kelly(prob_profit: float, credit: float, max_loss: float) -> float:
+    """Half-Kelly fraction of capital, capped at 25%.
+
+    Win ``credit`` with probability ``prob_profit``; lose ``max_loss`` (net of
+    credit) otherwise. Full Kelly is f* = (b*p - q) / b with b = credit / max_loss.
+    """
+    if credit <= 0 or max_loss <= 0 or not 0.0 < prob_profit < 1.0:
         return 0.0
-    net_loss = max_loss - credit
-    if net_loss <= 0:
-        return 0.0
-    b = credit / net_loss
-    p = 1 - (net_loss / (credit + net_loss))
-    q = 1 - p
+    b = credit / max_loss
+    p = prob_profit
+    q = 1.0 - p
     full = max(0.0, (b * p - q) / b)
-    return round(min(full * 0.5, 0.25), 4)  # half-Kelly, cap 25%
+    return round(min(full * 0.5, 0.25), 4)
 
 
 def _dte_for_expiry(contracts: list[dict], expiry: str) -> int:
@@ -96,7 +102,7 @@ def _short_put(contracts: list[dict], expiry: str, delta: float, symbol: str, pr
         "gamma": short.get("gamma"), "iv": short.get("iv"),
         "strikes": f"${short['strike']}", "expiry": expiry,
         "dte": _dte_for_expiry(contracts, expiry), "ev": round(ev, 4),
-        "kelly": _kelly(ev, credit, max_loss / 100),
+        "kelly": _kelly(prob / 100, credit, max_loss / 100),
     }
 
 
@@ -123,7 +129,7 @@ def _put_credit_spread(contracts: list[dict], expiry: str, delta: float, symbol:
         "gamma": short.get("gamma"), "iv": short.get("iv"),
         "strikes": f"${short['strike']} / ${long['strike']}", "expiry": expiry,
         "dte": _dte_for_expiry(contracts, expiry), "ev": round(ev, 4),
-        "kelly": _kelly(ev, credit, max_loss / 100),
+        "kelly": _kelly(prob / 100, credit, max_loss / 100),
     }
 
 
@@ -150,7 +156,7 @@ def _call_credit_spread(contracts: list[dict], expiry: str, delta: float, symbol
         "gamma": short.get("gamma"), "iv": short.get("iv"),
         "strikes": f"${short['strike']} / ${long['strike']}", "expiry": expiry,
         "dte": _dte_for_expiry(contracts, expiry), "ev": round(ev, 4),
-        "kelly": _kelly(ev, credit, max_loss / 100),
+        "kelly": _kelly(prob / 100, credit, max_loss / 100),
     }
 
 
@@ -164,7 +170,9 @@ def _iron_condor(contracts: list[dict], expiry: str, put_delta: float, call_delt
     put_w    = ps["short_strike"] - ps["long_strike"]
     call_w   = cs["long_strike"] - cs["short_strike"]
     max_loss = round((max(put_w, call_w) - credit) * 100)
-    prob     = round((ps["prob"] + cs["prob"]) / 2)
+    # Profit needs price to stay between both short strikes, so the chance of
+    # finishing beyond either wing adds up rather than averaging.
+    prob     = max(0, round((1 - abs(ps["delta"]) - abs(cs["delta"])) * 100))
     ev       = _ev(credit, max_loss / 100, prob / 100)
     return {
         "symbol": symbol, "price": price, "strategy": "Iron Condor", "bias": "neutral",
@@ -178,7 +186,7 @@ def _iron_condor(contracts: list[dict], expiry: str, put_delta: float, call_delt
         "iv":    round(((ps["iv"] or 0) + (cs["iv"] or 0)) / 2, 4),
         "strikes": f"${ps['long_strike']}/{ps['short_strike']} · ${cs['short_strike']}/{cs['long_strike']}",
         "expiry": expiry, "dte": ps["dte"], "ev": round(ev, 4),
-        "kelly": _kelly(ev, credit, max_loss / 100),
+        "kelly": _kelly(prob / 100, credit, max_loss / 100),
     }
 
 
@@ -194,7 +202,14 @@ def discover_setups(
     Construct and rank all viable setups from the raw contracts array.
     Returns top 10 by EV, filtered by regime if provided.
     """
-    cache_key = f"discovery:{symbol}:{round(price, 0)}"
+    regime_key = ""
+    if regime:
+        regime_key = "|".join([
+            str(regime.get("regime", "")),
+            ",".join(sorted(regime.get("avoid_strategies", []))),
+            ",".join(sorted(regime.get("optimal_strategies", []))),
+        ])
+    cache_key = f"discovery:{symbol}:{round(price, 0)}:{regime_key}"
     cached = get_cached(cache_key)
     if cached:
         return cached
