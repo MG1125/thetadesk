@@ -2,29 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ────────────────────────────────────────────────────────────────
+   Theta Desk · Liquid Glass design system
+   Translucent, light-refracting layers over a vivid backdrop.
+   Dark is the default; light follows the system setting.
+   ──────────────────────────────────────────────────────────────── */
+
 :root {
-  --bg-base: #080a0f;
-  --bg-panel: #0d1017;
-  --bg-card: #111520;
-  --bg-hover: #161c2a;
-  --bg-active: #1a2235;
-  --border: #1e2a3a;
-  --border-bright: #2a3a52;
-  --green: #00e87a;
-  --green-dim: #00b85e;
-  --green-glow: rgba(0, 232, 122, 0.12);
-  --red: #ff4560;
-  --red-dim: #cc2040;
-  --red-glow: rgba(255, 69, 96, 0.12);
-  --amber: #ffb020;
-  --amber-glow: rgba(255, 176, 32, 0.12);
-  --blue: #4da6ff;
-  --blue-glow: rgba(77, 166, 255, 0.1);
-  --text-primary: #e8edf5;
-  --text-secondary: #7a8fa8;
-  --text-dim: #3d5066;
-  --mono: var(--font-mono, "JetBrains Mono", monospace);
-  --sans: var(--font-syne, "Syne", sans-serif);
+  color-scheme: dark;
+
+  /* Apple system palette (dark) */
+  --green: #30d158;
+  --red: #ff453a;
+  --amber: #ff9f0a;
+  --blue: #0a84ff;
+  --teal: #64d2ff;
+  --purple: #bf5af2;
+  --green-dim: color-mix(in srgb, var(--green) 70%, transparent);
+  --red-dim: color-mix(in srgb, var(--red) 70%, transparent);
+  --green-glow: color-mix(in srgb, var(--green) 16%, transparent);
+  --red-glow: color-mix(in srgb, var(--red) 16%, transparent);
+  --amber-glow: color-mix(in srgb, var(--amber) 16%, transparent);
+  --blue-glow: color-mix(in srgb, var(--blue) 16%, transparent);
+
+  /* Labels */
+  --text-primary: rgba(255, 255, 255, 0.96);
+  --text-secondary: rgba(235, 240, 255, 0.64);
+  --text-dim: rgba(235, 240, 255, 0.38);
+
+  /* Canvas */
+  --bg-base: #05070d;
+  --orb-1: rgba(48, 209, 88, 0.34);
+  --orb-2: rgba(10, 132, 255, 0.38);
+  --orb-3: rgba(191, 90, 242, 0.3);
+  --orb-4: rgba(100, 210, 255, 0.22);
+
+  /* Glass materials */
+  --glass-bg: rgba(28, 32, 44, 0.42);
+  --glass-bg-thick: rgba(22, 26, 38, 0.8);
+  --glass-tint: rgba(255, 255, 255, 0.055);
+  --glass-tint-hover: rgba(255, 255, 255, 0.09);
+  --glass-tint-active: rgba(255, 255, 255, 0.13);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-hairline: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-rim-a: rgba(255, 255, 255, 0.5);
+  --glass-rim-b: rgba(255, 255, 255, 0.16);
+  --glass-shadow: rgba(0, 0, 0, 0.42);
+  --scrim: rgba(0, 0, 0, 0.45);
+
+  /* Legacy aliases still referenced by lib/utils */
+  --border: var(--glass-hairline);
+  --border-bright: var(--glass-border);
+  --bg-card: var(--glass-tint);
+
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter, "Inter"), system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter, "Inter"), system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  --r-xl: 28px;
+  --r-lg: 22px;
+  --r-md: 16px;
+  --r-sm: 12px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --green: #28b04a;
+    --red: #ff3b30;
+    --amber: #f08c00;
+    --blue: #007aff;
+    --teal: #0aa5d8;
+    --purple: #af52de;
+
+    --text-primary: rgba(0, 0, 0, 0.88);
+    --text-secondary: rgba(30, 35, 50, 0.62);
+    --text-dim: rgba(30, 35, 50, 0.4);
+
+    --bg-base: #eef1f7;
+    --orb-1: rgba(52, 199, 89, 0.32);
+    --orb-2: rgba(0, 122, 255, 0.3);
+    --orb-3: rgba(175, 82, 222, 0.26);
+    --orb-4: rgba(90, 200, 250, 0.3);
+
+    --glass-bg: rgba(255, 255, 255, 0.5);
+    --glass-bg-thick: rgba(248, 250, 255, 0.88);
+    --glass-tint: rgba(255, 255, 255, 0.5);
+    --glass-tint-hover: rgba(255, 255, 255, 0.7);
+    --glass-tint-active: rgba(255, 255, 255, 0.85);
+    --glass-border: rgba(255, 255, 255, 0.7);
+    --glass-hairline: rgba(20, 30, 60, 0.08);
+    --glass-highlight: rgba(255, 255, 255, 0.95);
+    --glass-rim-a: rgba(255, 255, 255, 1);
+    --glass-rim-b: rgba(255, 255, 255, 0.6);
+    --glass-shadow: rgba(30, 50, 90, 0.16);
+    --scrim: rgba(20, 25, 40, 0.25);
+  }
 }
 
 *,
@@ -40,49 +119,292 @@ body {
   height: 100%;
   background: var(--bg-base);
   color: var(--text-primary);
-  font-family: var(--mono);
-  font-size: 13px;
+  font-family: var(--sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body {
   overflow: hidden;
 }
 
-/* CRT scanline overlay */
-body::after {
-  content: "";
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Backdrop: drifting colour fields the glass refracts ───────── */
+.backdrop {
   position: fixed;
   inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.025) 2px,
-    rgba(0, 0, 0, 0.025) 4px
-  );
+  overflow: hidden;
+  z-index: 0;
   pointer-events: none;
-  z-index: 9999;
+  background: var(--bg-base);
+}
+.backdrop .orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  will-change: transform;
+}
+.backdrop .o1 { width: 60vmax; height: 60vmax; left: -18vmax; top: -22vmax; background: var(--orb-1); animation: drift1 34s ease-in-out infinite alternate; }
+.backdrop .o2 { width: 55vmax; height: 55vmax; right: -20vmax; top: 5vmax; background: var(--orb-2); animation: drift2 40s ease-in-out infinite alternate; }
+.backdrop .o3 { width: 50vmax; height: 50vmax; left: 15vmax; bottom: -28vmax; background: var(--orb-3); animation: drift3 46s ease-in-out infinite alternate; }
+.backdrop .o4 { width: 30vmax; height: 30vmax; left: 45vmax; top: 18vmax; background: var(--orb-4); animation: drift1 52s ease-in-out infinite alternate-reverse; }
+.backdrop .grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-@keyframes pulse {
-  0%,
-  100% { opacity: 1; }
-  50%  { opacity: 0.3; }
+@keyframes drift1 { to { transform: translate(8vmax, 6vmax) scale(1.08); } }
+@keyframes drift2 { to { transform: translate(-10vmax, 8vmax) scale(0.94); } }
+@keyframes drift3 { to { transform: translate(6vmax, -8vmax) scale(1.1); } }
+
+/* ── Glass materials ───────────────────────────────────────────── */
+.glass,
+.glass-thick {
+  position: relative;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.03),
+    0 12px 40px -8px var(--glass-shadow),
+    0 2px 6px -2px var(--glass-shadow);
+  isolation: isolate;
+}
+.glass-thick {
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: blur(44px) saturate(200%);
+  backdrop-filter: blur(44px) saturate(200%);
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* Specular rim: bright on the light-facing edge, fading round the curve */
+.rim::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    150deg,
+    var(--glass-rim-a) 0%,
+    transparent 28%,
+    transparent 68%,
+    var(--glass-rim-b) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 1;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+/* Inner surfaces: tinted, no extra blur (cheap on iOS GPUs) */
+.tint {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-hairline);
+  border-radius: var(--r-md);
 }
 
-@keyframes shimmer {
-  0%, 100% { opacity: 0.35; }
-  50%       { opacity: 0.7; }
+.hairline-b { border-bottom: 1px solid var(--glass-hairline); }
+.hairline-t { border-top: 1px solid var(--glass-hairline); }
+
+/* Section caption */
+.caption {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
 
-/* Thin scrollbars */
-::-webkit-scrollbar        { width: 4px; }
-::-webkit-scrollbar-track  { background: transparent; }
-::-webkit-scrollbar-thumb  { background: var(--border); border-radius: 2px; }
-*                          { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* Pills and chips */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Segmented control */
+.seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-hairline);
+}
+.seg button {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+}
+.seg button[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--glass-tint-active);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 8px -2px var(--glass-shadow);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 0.18s cubic-bezier(0.3, 0.7, 0.4, 1.4), background 0.2s, filter 0.2s;
+}
+.btn:active { transform: scale(0.96); }
+.btn-glass {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  color: var(--text-primary);
+}
+.btn-primary {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 88%, #fff), var(--green));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 20px -6px var(--green);
+}
+.btn-danger {
+  color: var(--red);
+  background: var(--red-glow);
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  color: var(--text-secondary);
+  transition: transform 0.18s, background 0.2s;
+}
+.icon-btn:active { transform: scale(0.92); }
+
+/* Pressable rows / cards */
+.press {
+  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.4, 1.2), background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.press:active { transform: scale(0.98); }
+
+@media (hover: hover) {
+  .btn-glass:hover, .icon-btn:hover { background: var(--glass-tint-hover); }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .hoverable:hover { background: var(--glass-tint-hover); }
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* ── Layout helpers ────────────────────────────────────────────── */
+.app-h { height: 100vh; height: 100dvh; }
+
+.scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.safe-x {
+  padding-left: max(16px, var(--safe-left));
+  padding-right: max(16px, var(--safe-right));
+}
+
+/* ── Motion ────────────────────────────────────────────────────── */
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.75; } }
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes scrimIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: scale(0.96) translateY(8px); } to { opacity: 1; transform: none; } }
+
+.anim-in { animation: fadeIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sheet-in { animation: sheetUp 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.scrim-in { animation: scrimIn 0.3s ease both; }
+.pop-in { animation: popIn 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+
+.skeleton {
+  border-radius: 6px;
+  background: var(--glass-tint-active);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* Thin, unobtrusive scrollbars (macOS feel) */
+* { scrollbar-width: thin; scrollbar-color: var(--glass-tint-active) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--glass-tint-active); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ── Accessibility fallbacks ───────────────────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-thick {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bg-base);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* iPhone sheets sit flush with the bottom edge */
+@media (max-width: 767px) {
+  :root { --sheet-bottom-r: 0px; }
+}
+.sheet-pop { animation: sheetUp 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@media (min-width: 768px) {
+  .sheet-pop { animation: popIn 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+}

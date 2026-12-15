@@ -1,9 +1,15 @@
 "use client";
 
 import TradeCard from "./TradeCard";
+import { IconWarn } from "./Icons";
 import type { Trade, FilterType } from "@/lib/types";
 
-const FILTERS: FilterType[] = ["ALL", "BULL", "BEAR", "NEUTRAL"];
+const FILTERS: { id: FilterType; label: string }[] = [
+  { id: "ALL", label: "All" },
+  { id: "BULL", label: "Bull" },
+  { id: "BEAR", label: "Bear" },
+  { id: "NEUTRAL", label: "Neutral" },
+];
 
 interface Props {
   trades: Trade[];
@@ -13,6 +19,9 @@ interface Props {
   onSelect: (t: Trade) => void;
   loading?: boolean;
   error?: string | null;
+  /** When true the list scrolls inside the panel (Mac); otherwise it flows with the page (iPhone). */
+  contained?: boolean;
+  title?: string;
 }
 
 export default function ScannerPanel({
@@ -23,115 +32,70 @@ export default function ScannerPanel({
   onSelect,
   loading = false,
   error = null,
+  contained = false,
+  title = "Setups",
 }: Props) {
   return (
-    <div
-      className="flex flex-col overflow-hidden"
-      style={{ borderRight: "1px solid var(--border)" }}
-    >
-      {/* Panel header */}
-      <div
-        className="flex items-center justify-between shrink-0"
-        style={{
-          padding: "10px 14px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--bg-panel)",
-          position: "sticky",
-          top: 0,
-          zIndex: 10,
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "var(--sans)",
-            fontSize: 10,
-            fontWeight: 700,
-            textTransform: "uppercase",
-            letterSpacing: "1.5px",
-            color: "var(--text-secondary)",
-          }}
-        >
-          Setup Scanner
+    <div className={contained ? "flex flex-col h-full min-h-0" : "flex flex-col"}>
+      {/* Header */}
+      <div className={contained ? "shrink-0" : ""} style={{ padding: contained ? "16px 16px 12px" : "4px 0 12px" }}>
+        <div className="flex items-baseline justify-between" style={{ marginBottom: 12 }}>
+          <h2 style={{ fontFamily: "var(--display)", fontSize: contained ? 20 : 28, fontWeight: 700, letterSpacing: "-0.02em" }}>
+            {title}
+          </h2>
+          <span className="num" style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 600 }}>
+            {loading ? "Scanning…" : `${trades.length} found`}
+          </span>
         </div>
-        <div
-          style={{
-            fontSize: 9,
-            background: "var(--bg-active)",
-            color: "var(--green)",
-            border: "1px solid var(--border-bright)",
-            padding: "2px 8px",
-            borderRadius: 20,
-          }}
-        >
-          {trades.length} setups
+        <div className="seg" role="group" aria-label="Filter by bias">
+          {FILTERS.map((f) => (
+            <button key={f.id} onClick={() => onFilterChange(f.id)} aria-pressed={filter === f.id}>
+              {f.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Filter buttons */}
-      <div
-        className="flex gap-[5px] shrink-0"
-        style={{ padding: "9px 10px", borderBottom: "1px solid var(--border)" }}
-      >
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => onFilterChange(f)}
-            className="transition-all duration-150"
-            style={{
-              fontFamily: "var(--mono)",
-              fontSize: 9,
-              padding: "4px 10px",
-              borderRadius: 3,
-              border: `1px solid ${filter === f ? "var(--green-dim)" : "var(--border)"}`,
-              background: filter === f ? "var(--green-glow)" : "transparent",
-              color: filter === f ? "var(--green)" : "var(--text-secondary)",
-              cursor: "pointer",
-              textTransform: "uppercase",
-              letterSpacing: "0.5px",
-            }}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
+      {/* Error banner (scan failed → showing sample data) */}
+      {error && (
+        <div
+          className="flex items-start gap-2"
+          style={{
+            margin: contained ? "0 16px 10px" : "0 0 10px",
+            padding: "10px 12px",
+            borderRadius: 14,
+            fontSize: 12,
+            lineHeight: 1.45,
+            color: "var(--amber)",
+            background: "var(--amber-glow)",
+            border: "1px solid color-mix(in srgb, var(--amber) 30%, transparent)",
+          }}
+        >
+          <IconWarn size={16} className="shrink-0 mt-px" />
+          <span>
+            Live scan unavailable, showing sample setups.
+            <span style={{ display: "block", color: "var(--text-secondary)", marginTop: 2 }}>{error}</span>
+          </span>
+        </div>
+      )}
 
-      {/* Trade card list */}
-      <div className="overflow-y-auto flex-1">
+      {/* List */}
+      <div
+        className={contained ? "scroll flex-1 min-h-0 flex flex-col gap-2.5" : "flex flex-col gap-2.5"}
+        style={{ padding: contained ? "2px 12px 16px" : 0 }}
+      >
         {loading ? (
-          <div
-            className="flex flex-col items-center justify-center gap-2"
-            style={{ height: 120, color: "var(--text-dim)", fontSize: 11 }}
-          >
-            <div
-              className="w-4 h-4 rounded-full border-2"
-              style={{
-                borderColor: "var(--green)",
-                borderTopColor: "transparent",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
-            Scanning…
-          </div>
-        ) : error ? (
-          <div
-            className="flex flex-col items-center justify-center gap-1"
-            style={{
-              height: 100,
-              padding: "0 14px",
-              color: "var(--red)",
-              fontSize: 10,
-              textAlign: "center",
-              lineHeight: 1.6,
-            }}
-          >
-            <span>⚠ {error}</span>
-          </div>
+          [0, 1, 2].map((i) => (
+            <div key={i} className="tint shrink-0" style={{ height: 150, borderRadius: 20, padding: 14 }}>
+              <div className="skeleton" style={{ width: "40%", height: 16 }} />
+              <div className="skeleton" style={{ width: "60%", height: 10, marginTop: 10 }} />
+              <div className="skeleton" style={{ width: "30%", height: 22, marginTop: 18 }} />
+              <div className="skeleton" style={{ width: "100%", height: 10, marginTop: 18 }} />
+            </div>
+          ))
         ) : trades.length === 0 ? (
-          <div
-            className="flex items-center justify-center"
-            style={{ height: 100, color: "var(--text-dim)", fontSize: 11 }}
-          >
-            No setups found
+          <div className="grid place-items-center" style={{ height: 120, color: "var(--text-dim)", fontSize: 13 }}>
+            No setups match this filter
           </div>
         ) : (
           trades.map((t, i) => (
@@ -139,7 +103,7 @@ export default function ScannerPanel({
               key={t.id}
               trade={t}
               selected={selectedId === t.id}
-              animationDelay={i * 0.05}
+              animationDelay={Math.min(i, 8) * 0.04}
               onClick={() => onSelect(t)}
             />
           ))
