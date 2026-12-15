@@ -2,7 +2,8 @@
 Market data service.
 
 Price:         Polygon.io daily aggs via polygon_client (one cached call per ticker)
-Options chain: yfinance  (Greek-enriched via Black-Scholes from market IV)
+Options chain: Polygon snapshot if the plan allows, else Cboe delayed quotes,
+               else yfinance (Greeks via Black-Scholes from market IV)
 
 Upgrade path: once Polygon account reaches "Options Starter", swap the
 options fetch to polygon.py — pre-computed exchange Greeks, no rate limits.
@@ -17,9 +18,10 @@ from datetime import date, timedelta
 from typing import Any
 
 import yfinance as yf
-from yfinance.exceptions import YFRateLimitError
 
-from app.services.polygon_client import get_daily_closes
+from app.services import cboe
+from app.services import polygon as polygon_options
+from app.services.polygon_client import PolygonError, get_daily_closes
 
 RISK_FREE     = 0.045   # approximate 10-year treasury yield
 YF_CACHE_TTL  = 300     # seconds — avoid re-hitting Yahoo for same ticker
@@ -27,17 +29,17 @@ YF_CACHE_TTL  = 300     # seconds — avoid re-hitting Yahoo for same ticker
 
 # ── Simple TTL cache ─────────────────────────────────────────────────────────
 
-_yf_cache: dict[str, tuple[float, list[dict]]] = {}
+_yf_cache: dict[str, tuple[float, Any]] = {}
 
 
-def _cache_get(key: str) -> list[dict] | None:
+def _cache_get(key: str) -> Any:
     entry = _yf_cache.get(key)
     if entry and time.monotonic() - entry[0] < YF_CACHE_TTL:
         return entry[1]
     return None
 
 
-def _cache_set(key: str, data: list[dict]) -> None:
+def _cache_set(key: str, data: Any) -> None:
     _yf_cache[key] = (time.monotonic(), data)
 
 
@@ -186,32 +188,98 @@ def _sync_options_chain(ticker: str, current_price: float) -> list[dict[str, Any
     )
 
 
-def _fetch_options_with_retry(ticker: str, current_price: float) -> list[dict[str, Any]]:
-    """Retries on YFRateLimitError with exponential backoff."""
-    for attempt in range(3):
+def _fetch_yf_chain(ticker: str, current_price: float) -> list[dict[str, Any]]:
+    """Last-resort source. One attempt: Yahoo often rate-limits cloud hosts."""
+    return _sync_options_chain(ticker, current_price)
+
+
+# Polygon's options snapshot needs a paid options plan. Once it answers 403
+# we skip it for a while instead of spending the 5-per-minute budget on it.
+_POLYGON_OPTIONS_RETRY_AFTER = 6 * 3600
+_polygon_options_denied_at: float | None = None
+
+
+async def _chain_from_polygon(ticker: str, current_price: float) -> list[dict[str, Any]]:
+    global _polygon_options_denied_at
+    if (_polygon_options_denied_at is not None
+            and time.monotonic() - _polygon_options_denied_at < _POLYGON_OPTIONS_RETRY_AFTER):
+        raise RuntimeError("plan has no options snapshot access (skipped)")
+    try:
+        contracts = await polygon_options.get_options_chain(ticker, current_price)
+    except PolygonError as exc:
+        if exc.status == 403:
+            _polygon_options_denied_at = time.monotonic()
+        raise
+    # Lower tiers can return contracts without IV; that's not usable here.
+    if not any(c.get("iv") for c in contracts):
+        raise RuntimeError("no IV in Polygon snapshot")
+    return contracts
+
+
+async def _chain_from_cboe(ticker: str, current_price: float) -> list[dict[str, Any]]:
+    rows = await cboe.get_chain_rows(
+        ticker, 25, 50, current_price * 0.90, current_price * 1.10,
+    )
+    contracts: list[dict[str, Any]] = []
+    for row in rows:
+        iv = row["iv"]
+        greeks = (
+            _bs_greeks(current_price, row["strike"], row["dte"] / 365.0,
+                       RISK_FREE, iv, row["contract_type"])
+            if iv else {}
+        )
+        contracts.append({
+            **row,
+            "delta": greeks.get("delta"),
+            "theta": greeks.get("theta"),
+            "vega":  greeks.get("vega"),
+            "gamma": greeks.get("gamma"),
+            "underlying_price": current_price,
+        })
+    if not contracts:
+        raise RuntimeError("no contracts in the 25-50 DTE window")
+    return sorted(contracts, key=lambda c: (c["expiration_date"], c["strike"] or 0))
+
+
+async def get_options_chain_with_source(
+    ticker: str, current_price: float
+) -> tuple[list[dict[str, Any]], str]:
+    """
+    Options chain from the first source that works:
+    Polygon snapshot (paid options plan) -> Cboe delayed quotes (free) -> yfinance.
+    Returns (contracts, source name).
+    """
+    ticker    = ticker.upper()
+    cache_key = f"{ticker}:{round(current_price, 0)}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached[0], cached[1]
+
+    async def _yf(t: str, p: float) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(_fetch_yf_chain, t, p)
+
+    failures: list[str] = []
+    for name, fetch in (("polygon", _chain_from_polygon),
+                        ("cboe", _chain_from_cboe),
+                        ("yfinance", _yf)):
         try:
-            return _sync_options_chain(ticker, current_price)
-        except YFRateLimitError:
-            if attempt == 2:
-                raise
-            time.sleep(10 * (2 ** attempt))   # 10s, 20s
-    raise RuntimeError("unreachable")
+            contracts = await fetch(ticker, current_price)
+        except Exception as exc:  # try the next source
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+            continue
+        if contracts:
+            _cache_set(cache_key, (contracts, name))
+            return contracts, name
+        failures.append(f"{name}: empty chain")
+
+    raise RuntimeError("No options data source worked. " + " | ".join(failures))
 
 
 async def get_options_chain(
     ticker: str, current_price: float
 ) -> list[dict[str, Any]]:
-    """Return cached chain if fresh; otherwise fetch with retry."""
-    cache_key = f"{ticker}:{round(current_price, 0)}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-
-    result = await asyncio.to_thread(
-        _fetch_options_with_retry, ticker.upper(), current_price
-    )
-    _cache_set(cache_key, result)
-    return result
+    contracts, _ = await get_options_chain_with_source(ticker, current_price)
+    return contracts
 
 
 # ── Sparkline: last N daily closes from Polygon aggs ─────────────────────────
@@ -282,6 +350,16 @@ def _sync_check_earnings(ticker: str, max_dte: int) -> bool:
         return False
 
 
+# ETFs have no earnings. Skipping them avoids a Yahoo request per scan.
+_NO_EARNINGS = {
+    "SPY", "QQQ", "IWM", "DIA", "GLD", "SLV", "TLT", "IEF", "HYG", "LQD",
+    "EEM", "EFA", "FXI", "SMH", "ARKK", "USO", "UNG", "VXX", "UVXY", "KRE",
+    "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY",
+}
+
+
 async def check_earnings_flag(ticker: str, max_dte: int = 60) -> bool:
     """True if an earnings event is within max_dte days."""
+    if ticker.upper() in _NO_EARNINGS:
+        return False
     return await asyncio.to_thread(_sync_check_earnings, ticker, max_dte)

@@ -38,7 +38,7 @@ async def score_batch(body: SetupBatch):
 @router.get("/volatility/{symbol}")
 async def volatility(symbol: str):
     try:
-        data = get_rv_iv_spread(symbol.upper())
+        data = await get_rv_iv_spread(symbol.upper())
         return data
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

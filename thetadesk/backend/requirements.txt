@@ -5,6 +5,5 @@ python-dotenv==1.0.1
 anthropic==0.34.2
 pydantic==2.9.2
 pydantic-settings==2.5.2
-yfinance==0.2.54
+yfinance>=1.8.0,<2
 numpy>=1.26.0
-polygon-api-client>=1.13.0
