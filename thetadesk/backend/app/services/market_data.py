@@ -1,7 +1,7 @@
 """
 Market data service.
 
-Price:         Polygon.io /v2/aggs (works on free tier, no rate limit issues)
+Price:         Polygon.io daily aggs via polygon_client (one cached call per ticker)
 Options chain: yfinance  (Greek-enriched via Black-Scholes from market IV)
 
 Upgrade path: once Polygon account reaches "Options Starter", swap the
@@ -13,17 +13,14 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
-import httpx
 import yfinance as yf
 from yfinance.exceptions import YFRateLimitError
 
-from app.config import POLYGON_API_KEY
-from app.services.cache import get_cached, set_cached
+from app.services.polygon_client import get_daily_closes
 
-POLYGON_BASE  = "https://api.polygon.io"
 RISK_FREE     = 0.045   # approximate 10-year treasury yield
 YF_CACHE_TTL  = 300     # seconds — avoid re-hitting Yahoo for same ticker
 
@@ -109,22 +106,14 @@ def _safe_int(val: Any) -> int | None:
 
 async def get_stock_snapshot(ticker: str) -> dict[str, Any]:
     """
-    Use Polygon prev-close aggregate — available on every plan, no rate limit.
+    Latest daily close and close-to-close % change, from the shared daily
+    bars (one Polygon request per ticker per cache window).
     Returns: { price, change_pct }
     """
-    url = f"{POLYGON_BASE}/v2/aggs/ticker/{ticker.upper()}/prev"
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        r = await client.get(url, params={"apiKey": POLYGON_API_KEY})
-        r.raise_for_status()
-
-    results = r.json().get("results") or []
-    if not results:
-        raise ValueError(f"No aggregate data for {ticker}")
-
-    bar = results[0]
-    close = float(bar["c"])
-    open_ = float(bar["o"])
-    change_pct = (close - open_) / open_ * 100.0 if open_ else 0.0
+    closes = await get_daily_closes(ticker)
+    close  = closes[-1]
+    prev   = closes[-2] if len(closes) > 1 else close
+    change_pct = (close - prev) / prev * 100.0 if prev else 0.0
     return {"price": round(close, 2), "change_pct": round(change_pct, 4)}
 
 
@@ -228,24 +217,8 @@ async def get_options_chain(
 # ── Sparkline: last N daily closes from Polygon aggs ─────────────────────────
 
 async def get_sparkline(ticker: str, days: int = 10) -> list[float]:
-    cache_key = f"sparkline:{ticker}"
-    cached = get_cached(cache_key)
-    if cached is not None:
-        return cached
-
-    today      = datetime.today()
-    end_date   = today.strftime("%Y-%m-%d")
-    start_date = (today - timedelta(days=days * 2 + 5)).strftime("%Y-%m-%d")
-
-    url = f"{POLYGON_BASE}/v2/aggs/ticker/{ticker.upper()}/range/1/day/{start_date}/{end_date}"
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        r = await client.get(url, params={"apiKey": POLYGON_API_KEY, "limit": days + 15, "sort": "asc"})
-        r.raise_for_status()
-
-    results = r.json().get("results") or []
-    closes  = [round(bar["c"], 2) for bar in results][-days:]
-    set_cached(cache_key, closes)
-    return closes
+    closes = await get_daily_closes(ticker)
+    return [round(c, 2) for c in closes[-days:]]
 
 
 # ── Put / Call skew at equal-delta wings ─────────────────────────────────────

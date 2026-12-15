@@ -22,32 +22,12 @@ def test_score_spread_thresholds(spread, mod, edge):
     assert (got_mod, got_edge) == (mod, edge)
 
 
-class _FakeResponse:
-    def __init__(self, payload):
-        self._payload = payload
+def _stub_closes(monkeypatch, closes):
+    """RV now reads daily closes from the shared Polygon client; stub that call."""
+    async def fake(_symbol):
+        return list(closes)
 
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return self._payload
-
-
-class _FakeClient:
-    def __init__(self, payload):
-        self._payload = payload
-
-    def __call__(self, *a, **kw):
-        return self
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def get(self, *a, **kw):
-        return _FakeResponse(self._payload)
+    monkeypatch.setattr(v, "get_daily_closes", fake)
 
 
 def test_rv_spread_simple_computes_annualised_rv(monkeypatch):
@@ -56,7 +36,7 @@ def test_rv_spread_simple_computes_annualised_rv(monkeypatch):
     for i in range(31):
         closes.append(px)
         px *= 1.01 if i % 2 == 0 else 1 / 1.01
-    monkeypatch.setattr(v.httpx, "AsyncClient", _FakeClient({"results": [{"c": c} for c in closes]}))
+    _stub_closes(monkeypatch, closes)
 
     out = asyncio.run(v.get_rv_spread_simple("SPY", current_iv=0.30))
     log_r = [math.log(closes[i + 1] / closes[i]) for i in range(30)]
@@ -68,7 +48,7 @@ def test_rv_spread_simple_computes_annualised_rv(monkeypatch):
 
 
 def test_rv_spread_simple_insufficient_data(monkeypatch):
-    monkeypatch.setattr(v.httpx, "AsyncClient", _FakeClient({"results": [{"c": 100}]}))
+    _stub_closes(monkeypatch, [100.0])
     out = asyncio.run(v.get_rv_spread_simple("SPY", current_iv=0.2))
     assert out["score_mod"] == 0 and out["edge"] is False
 

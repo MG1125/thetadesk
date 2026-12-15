@@ -7,9 +7,9 @@ interface Props {
 }
 
 const STATUS_STYLES: Record<RuleStatus, { bg: string; color: string; label: string }> = {
-  ok:   { bg: "var(--green-glow)", color: "var(--green)", label: "✓ PASS" },
-  warn: { bg: "var(--amber-glow)", color: "var(--amber)", label: "⚠ WARN" },
-  fail: { bg: "var(--red-glow)",   color: "var(--red)",   label: "✕ FAIL" },
+  ok:   { bg: "var(--green-glow)", color: "var(--green)", label: "Pass" },
+  warn: { bg: "var(--amber-glow)", color: "var(--amber)", label: "Watch" },
+  fail: { bg: "var(--red-glow)",   color: "var(--red)",   label: "Fail" },
 };
 
 const PERF = [
@@ -43,87 +43,60 @@ function buildLiveRules(regime: Regime, skew: number | null | undefined): Rule[]
   ];
 }
 
-export default function RulesPanel({ regime, skew }: Props) {
-  const rules: Rule[]  = regime ? buildLiveRules(regime, skew) : RULES;
-  const passCount      = rules.filter((r) => r.status === "ok").length;
+interface PanelProps extends Props {
+  /** Larger type and account summary for the full-screen tab on iPhone. */
+  large?: boolean;
+}
+
+export default function RulesPanel({ regime, skew, large = false }: PanelProps) {
+  const rules: Rule[] = regime ? buildLiveRules(regime, skew) : RULES;
+  const passCount = rules.filter((r) => r.status === "ok").length;
+  const overall = passCount >= 4 ? "var(--green)" : passCount >= 2 ? "var(--amber)" : "var(--red)";
 
   return (
-    <div className="shrink-0" style={{ borderBottom: "1px solid var(--border)" }}>
-      {/* Panel header */}
-      <div
-        className="flex items-center justify-between"
-        style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", background: "var(--bg-panel)" }}
-      >
-        <div
-          style={{
-            fontFamily: "var(--sans)",
-            fontSize: 10,
-            fontWeight: 700,
-            textTransform: "uppercase",
-            letterSpacing: "1.5px",
-            color: "var(--text-secondary)",
-          }}
-        >
+    <div>
+      <div className="flex items-baseline justify-between" style={{ marginBottom: 12 }}>
+        <h2 style={{ fontFamily: "var(--display)", fontSize: large ? 28 : 17, fontWeight: 700, letterSpacing: "-0.02em" }}>
           Risk Rules
-        </div>
-        <div
-          style={{
-            fontSize: 9,
-            background: "var(--bg-active)",
-            color: passCount >= 4 ? "var(--green)" : passCount >= 2 ? "var(--amber)" : "var(--red)",
-            border: "1px solid var(--border-bright)",
-            padding: "2px 8px",
-            borderRadius: 20,
-          }}
-        >
-          {passCount} / {rules.length} OK
-        </div>
+        </h2>
+        <span className="pill num" style={{ color: overall, background: `color-mix(in srgb, ${overall} 15%, transparent)` }}>
+          {passCount} / {rules.length} pass
+        </span>
       </div>
 
-      {/* Rules list */}
-      <div style={{ padding: "10px 14px" }}>
+      {large && regime && (
+        <div className="tint" style={{ padding: "12px 14px", marginBottom: 12, borderRadius: 16 }}>
+          <div className="caption" style={{ fontSize: 10 }}>Market regime</div>
+          <div style={{ fontSize: 16, fontWeight: 650, marginTop: 2 }}>{regime.label}</div>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 4, lineHeight: 1.5 }}>{regime.description}</div>
+        </div>
+      )}
+
+      <div className="tint" style={{ borderRadius: 16, overflow: "hidden" }}>
         {rules.map((r, i) => {
           const s = STATUS_STYLES[r.status];
           return (
             <div
               key={i}
-              className="flex items-center justify-between"
-              style={{
-                padding: "6px 0",
-                borderBottom: i < rules.length - 1 ? "1px solid var(--border)" : "none",
-              }}
+              className="flex items-center justify-between gap-3 hairline-b last:border-b-0"
+              style={{ padding: large ? "13px 14px" : "10px 12px", minHeight: large ? 48 : 0 }}
             >
-              <div style={{ fontSize: 10, color: "var(--text-secondary)", flex: 1, paddingRight: 8 }}>{r.lbl}</div>
-              <div
-                style={{
-                  fontSize: 9,
-                  padding: "2px 8px",
-                  borderRadius: 2,
-                  fontWeight: 600,
-                  background: s.bg,
-                  color: s.color,
-                  flexShrink: 0,
-                }}
-              >
+              <div style={{ fontSize: large ? 14 : 12.5, color: "var(--text-secondary)", lineHeight: 1.35 }}>{r.lbl}</div>
+              <span className="pill shrink-0" style={{ background: s.bg, color: s.color, fontSize: 11 }}>
+                <span className="rounded-full" style={{ width: 6, height: 6, background: s.color }} />
                 {s.label}
-              </div>
+              </span>
             </div>
           );
         })}
       </div>
 
-      {/* Performance mini */}
-      <div style={{ padding: "10px 14px", borderTop: "1px solid var(--border)" }}>
+      <div className="caption" style={{ margin: "18px 0 8px 4px" }}>Performance</div>
+      <div className="grid grid-cols-2 gap-2">
         {PERF.map((r) => (
-          <div key={r.label} className="flex justify-between" style={{ padding: "4px 0" }}>
-            <div style={{ fontSize: 10, color: "var(--text-secondary)" }}>{r.label}</div>
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 600,
-                color: r.positive ? "var(--green)" : "var(--red)",
-              }}
-            >
+          <div key={r.label} className="tint" style={{ padding: "10px 12px", borderRadius: 14 }}>
+            <div className="caption" style={{ fontSize: 9.5 }}>{r.label}</div>
+            <div className="num" style={{ fontSize: large ? 20 : 16, fontWeight: 700, marginTop: 2, color: r.positive ? "var(--green)" : "var(--red)" }}>
               {r.value}
             </div>
           </div>

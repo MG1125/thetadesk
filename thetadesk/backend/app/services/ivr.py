@@ -8,13 +8,9 @@ from Polygon daily OHLCV (free-tier endpoint). Current IV comes from the scan.
 from __future__ import annotations
 
 import numpy as np
-import httpx
-from datetime import datetime, timedelta
 
-from app.config import POLYGON_API_KEY
+from app.services.polygon_client import get_daily_closes
 from app.services.cache import get_cached, set_cached
-
-_BASE = "https://api.polygon.io"
 
 
 async def _fetch_rv_range(symbol: str) -> tuple[float, float]:
@@ -24,17 +20,7 @@ async def _fetch_rv_range(symbol: str) -> tuple[float, float]:
     if cached:
         return cached
 
-    today = datetime.today()
-    start = (today - timedelta(days=140)).strftime("%Y-%m-%d")
-    end   = today.strftime("%Y-%m-%d")
-
-    url = f"{_BASE}/v2/aggs/ticker/{symbol}/range/1/day/{start}/{end}"
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        r = await client.get(url, params={"apiKey": POLYGON_API_KEY, "limit": 140})
-        r.raise_for_status()
-
-    results = r.json().get("results", [])
-    closes  = np.array([bar["c"] for bar in results], dtype=float)
+    closes = np.array(await get_daily_closes(symbol), dtype=float)
 
     if len(closes) < 30:
         return 0.10, 0.40  # fallback range

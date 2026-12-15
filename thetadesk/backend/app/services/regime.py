@@ -12,14 +12,10 @@ Each regime maps to an optimal strategy set and strategies to avoid.
 from __future__ import annotations
 
 import asyncio
-import httpx
-from datetime import datetime, timedelta
 
-from app.config import POLYGON_API_KEY
+from app.services.polygon_client import get_daily_closes
 from app.services.cache import get_cached, set_cached
 from app.services.vix import get_vix_data
-
-_BASE = "https://api.polygon.io"
 
 REGIME_MAP: dict[str, dict] = {
     "HIGH_VOL_FEAR": {
@@ -74,17 +70,7 @@ async def _get_price_vs_ma50(symbol: str) -> float:
     if cached is not None:
         return cached
 
-    today = datetime.today()
-    start = (today - timedelta(days=80)).strftime("%Y-%m-%d")
-    end   = today.strftime("%Y-%m-%d")
-    url   = f"{_BASE}/v2/aggs/ticker/{symbol}/range/1/day/{start}/{end}"
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        r = await client.get(url, params={"apiKey": POLYGON_API_KEY, "limit": 80})
-        r.raise_for_status()
-
-    results = r.json().get("results", [])
-    closes  = [bar["c"] for bar in results]
+    closes = await get_daily_closes(symbol)
 
     if len(closes) < 50:
         return 0.0

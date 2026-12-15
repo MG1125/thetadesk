@@ -1,67 +1,44 @@
-const META = [
-  { label: "Portfolio", value: "$24,814",   color: "var(--text-primary)" },
-  { label: "Day P&L",   value: "+$143.20",  color: "var(--green)" },
-  { label: "Open Risk", value: "$1,240",    color: "var(--amber)" },
-  { label: "Positions", value: "2 / 5",     color: "var(--text-primary)" },
+import Brand from "./Brand";
+import MarketStatus from "./MarketStatus";
+
+// Placeholder account figures until brokerage sync lands.
+export const ACCOUNT = [
+  { label: "Portfolio", value: "$24,814", color: "var(--text-primary)" },
+  { label: "Day P&L", value: "+$143.20", color: "var(--green)" },
+  { label: "Open Risk", value: "$1,240", color: "var(--amber)" },
+  { label: "Positions", value: "2 / 5", color: "var(--text-primary)" },
 ];
 
-export default function Header() {
+export function AccountStats({ columns = 2 }: { columns?: number }) {
   return (
-    <header
-      className="flex items-center px-5 shrink-0"
-      style={{ background: "var(--bg-panel)", borderBottom: "1px solid var(--border)" }}
-    >
-      {/* Logo */}
-      <div
-        className="mr-5 shrink-0"
-        style={{
-          fontFamily: "var(--sans)",
-          fontSize: 17,
-          fontWeight: 800,
-          color: "var(--green)",
-          letterSpacing: "-0.5px",
-        }}
-      >
-        THETA
-        <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>DESK</span>
-      </div>
-
-      {/* Live status */}
-      <div
-        className="flex items-center gap-2 mr-auto"
-        style={{ fontSize: 11, color: "var(--text-secondary)" }}
-      >
-        <div
-          className="w-[7px] h-[7px] rounded-full shrink-0"
-          style={{
-            background: "var(--green)",
-            boxShadow: "0 0 10px var(--green)",
-            animation: "pulse 2s infinite",
-          }}
-        />
-        NYSE MARKET OPEN
-      </div>
-
-      {/* Portfolio meta */}
-      <div className="flex gap-6">
-        {META.map((item) => (
-          <div key={item.label} className="flex flex-col items-end">
-            <div
-              style={{
-                fontSize: 9,
-                textTransform: "uppercase",
-                letterSpacing: 1,
-                color: "var(--text-dim)",
-              }}
-            >
-              {item.label}
-            </div>
-            <div style={{ fontSize: 12, marginTop: 1, color: item.color }}>
-              {item.value}
-            </div>
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      {ACCOUNT.map((a) => (
+        <div key={a.label} className="tint" style={{ padding: "10px 12px", borderRadius: 14 }}>
+          <div className="caption" style={{ fontSize: 10 }}>{a.label}</div>
+          <div className="num" style={{ fontSize: 16, fontWeight: 650, marginTop: 2, color: a.color }}>
+            {a.value}
           </div>
-        ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Compact top bar for iPhone / iPad (the Mac layout uses the sidebar instead). */
+export default function Header() {
+  const pnl = ACCOUNT[1];
+  return (
+    <div className="flex items-center justify-between gap-3" style={{ height: 52 }}>
+      <Brand size={28} />
+      <div className="flex items-center gap-2">
+        <span
+          className="pill num hidden min-[400px]:inline-flex"
+          style={{ background: "var(--green-glow)", color: pnl.color }}
+        >
+          {pnl.value}
+        </span>
+        <MarketStatus compact />
       </div>
-    </header>
+    </div>
   );
 }

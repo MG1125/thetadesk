@@ -2,250 +2,139 @@
 
 import { useEffect } from "react";
 import type { ReportData, Verdict } from "@/lib/types";
+import { IconClose, IconSparkle } from "./Icons";
 
 interface Props {
   report: ReportData | null;
   loading: boolean;
+  error?: string | null;
   onClose: () => void;
 }
 
-const VERDICT_STYLE: Record<Verdict, { color: string; bg: string; border: string }> = {
-  ENTER: { color: "var(--green)", bg: "rgba(0,232,122,0.08)", border: "rgba(0,232,122,0.3)" },
-  PASS:  { color: "var(--red)",   bg: "rgba(255,69,96,0.08)",  border: "rgba(255,69,96,0.3)"  },
-  WATCH: { color: "var(--amber)", bg: "rgba(255,176,32,0.08)", border: "rgba(255,176,32,0.3)" },
+const VERDICT: Record<Verdict, { color: string; glyph: string }> = {
+  ENTER: { color: "var(--green)", glyph: "▲" },
+  PASS: { color: "var(--red)", glyph: "✕" },
+  WATCH: { color: "var(--amber)", glyph: "◉" },
 };
 
-export default function ReportModal({ report, loading, onClose }: Props) {
+/** Trade brief. Bottom sheet on iPhone, centred glass window on iPad / Mac. */
+export default function ReportModal({ report, loading, error, onClose }: Props) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   const verdict = report?.verdict ?? "WATCH";
-  const vs = VERDICT_STYLE[verdict];
+  const vs = VERDICT[verdict];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)" }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-[60] flex items-end md:items-center justify-center scrim-in"
+      style={{ background: "var(--scrim)" }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Trade brief"
     >
       <div
-        className="relative overflow-y-auto"
+        className="glass-thick rim flex flex-col sheet-pop w-full md:w-[min(680px,92vw)]"
         style={{
-          width: "min(680px, 95vw)",
-          maxHeight: "88vh",
-          background: "var(--bg-panel)",
-          border: "1px solid var(--border-bright)",
-          borderRadius: 8,
-          boxShadow: "0 0 40px rgba(0,0,0,0.6)",
+          maxHeight: "min(88dvh, 900px)",
+          borderRadius: "var(--r-xl)",
+          borderBottomLeftRadius: "var(--sheet-bottom-r, var(--r-xl))",
+          borderBottomRightRadius: "var(--sheet-bottom-r, var(--r-xl))",
         }}
       >
-        {/* Header */}
-        <div
-          className="flex items-center justify-between sticky top-0"
-          style={{
-            padding: "14px 20px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--bg-panel)",
-            zIndex: 1,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span
-              style={{
-                fontSize: 9,
-                fontWeight: 700,
-                letterSpacing: "1.5px",
-                textTransform: "uppercase",
-                color: "var(--blue)",
-              }}
-            >
-              Trade Brief
-            </span>
-            <span
-              style={{
-                fontSize: 7,
-                fontWeight: 700,
-                letterSpacing: "0.8px",
-                padding: "1px 6px",
-                borderRadius: 2,
-                background: "rgba(0,184,255,0.12)",
-                border: "1px solid rgba(0,184,255,0.3)",
-                color: "var(--blue)",
-              }}
-            >
-              CLAUDE
+        <div className="flex items-center justify-between shrink-0 hairline-b" style={{ padding: "14px 18px" }}>
+          <div className="flex items-center gap-2.5">
+            <span style={{ fontFamily: "var(--display)", fontSize: 17, fontWeight: 700 }}>Trade Brief</span>
+            <span className="pill" style={{ fontSize: 10.5, padding: "2px 8px", color: "var(--purple)", background: "color-mix(in srgb, var(--purple) 15%, transparent)" }}>
+              <IconSparkle size={11} /> Claude
             </span>
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "var(--text-dim)",
-              fontSize: 18,
-              cursor: "pointer",
-              lineHeight: 1,
-            }}
-          >
-            ×
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <IconClose size={16} strokeWidth={2.4} />
           </button>
         </div>
 
-        {loading ? (
-          <ReportLoader />
-        ) : !report ? null : (
-          <div style={{ padding: "20px 24px" }}>
-            {/* Headline + Verdict */}
-            <div style={{ marginBottom: 20 }}>
-              <div
-                style={{
-                  fontSize: 17,
-                  fontWeight: 700,
-                  fontFamily: "var(--sans)",
-                  color: "var(--text-primary)",
-                  marginBottom: 10,
-                  lineHeight: 1.3,
-                }}
-              >
-                {report.headline}
-              </div>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "6px 14px",
-                  borderRadius: 4,
-                  background: vs.bg,
-                  border: `1px solid ${vs.border}`,
-                }}
-              >
-                <span style={{ fontSize: 14, color: vs.color }}>
-                  {verdict === "ENTER" ? "▲" : verdict === "PASS" ? "✕" : "◉"}
-                </span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: vs.color, letterSpacing: "0.5px" }}>
-                  {verdict}
-                </span>
+        <div className="scroll flex-1 min-h-0" style={{ padding: "20px 22px calc(24px + var(--safe-bottom))" }}>
+          {loading ? (
+            <div className="flex flex-col gap-5">
+              {[95, 80, 88, 70, 75].map((w, i) => (
+                <div key={i}>
+                  <div className="skeleton" style={{ width: 70, height: 9 }} />
+                  <div className="skeleton" style={{ width: `${w}%`, height: 11, marginTop: 8 }} />
+                </div>
+              ))}
+              <div className="flex items-center gap-1.5" style={{ fontSize: 12, color: "var(--purple)" }}>
+                <IconSparkle size={13} /> Generating brief…
               </div>
             </div>
+          ) : error || !report ? (
+            <div className="text-center" style={{ padding: "30px 10px", color: "var(--text-secondary)", fontSize: 14 }}>
+              Couldn&apos;t generate the brief.
+              {error && <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>{error}</div>}
+            </div>
+          ) : (
+            <>
+              <h2 style={{ fontFamily: "var(--display)", fontSize: 22, fontWeight: 700, lineHeight: 1.25, letterSpacing: "-0.015em" }}>
+                {report.headline}
+              </h2>
+              <span
+                className="pill"
+                style={{
+                  marginTop: 12,
+                  fontSize: 13,
+                  padding: "6px 14px",
+                  color: vs.color,
+                  background: `color-mix(in srgb, ${vs.color} 15%, transparent)`,
+                  border: `1px solid color-mix(in srgb, ${vs.color} 30%, transparent)`,
+                }}
+              >
+                {vs.glyph} {verdict}
+              </span>
 
-            <ReportSection title="The Setup">
-              <p>{report.plain_english}</p>
-            </ReportSection>
-
-            <ReportSection title="Why Now">
-              <p>{report.why_now}</p>
-            </ReportSection>
-
-            <ReportSection title="The Math">
-              <p>{report.the_math}</p>
-            </ReportSection>
-
-            <ReportSection title="Market Regime">
-              <p>{report.regime_context}</p>
-            </ReportSection>
-
-            <ReportSection title="What Kills It">
-              {report.what_kills_it.map((s, i) => (
-                <div key={i} className="flex items-start gap-2" style={{ marginBottom: 8 }}>
-                  <span style={{ color: "var(--red)", flexShrink: 0, marginTop: 2 }}>✕</span>
-                  <span>{s}</span>
-                </div>
-              ))}
-            </ReportSection>
-
-            <ReportSection title="Management Rules" last>
-              {report.management_rules.map((s, i) => (
-                <div key={i} className="flex items-start gap-2" style={{ marginBottom: 8 }}>
-                  <span style={{ color: "var(--green)", flexShrink: 0, marginTop: 2 }}>›</span>
-                  <span>{s}</span>
-                </div>
-              ))}
-            </ReportSection>
-          </div>
-        )}
+              <Section title="The Setup">{report.plain_english}</Section>
+              <Section title="Why Now">{report.why_now}</Section>
+              <Section title="The Math">{report.the_math}</Section>
+              <Section title="Market Regime">{report.regime_context}</Section>
+              <Section title="What Kills It">
+                <List items={report.what_kills_it} glyph="✕" color="var(--red)" />
+              </Section>
+              <Section title="Management Rules">
+                <List items={report.management_rules} glyph="›" color="var(--green)" />
+              </Section>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function ReportSection({
-  title,
-  children,
-  last,
-}: {
-  title: string;
-  children: React.ReactNode;
-  last?: boolean;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        marginBottom: last ? 0 : 20,
-        paddingBottom: last ? 0 : 20,
-        borderBottom: last ? "none" : "1px solid var(--border)",
-        fontSize: 13,
-        lineHeight: 1.7,
-        color: "var(--text-secondary)",
-      }}
-    >
-      <div
-        style={{
-          fontSize: 9,
-          fontWeight: 700,
-          textTransform: "uppercase",
-          letterSpacing: "1.5px",
-          color: "var(--text-dim)",
-          marginBottom: 8,
-        }}
-      >
-        {title}
-      </div>
+    <section style={{ marginTop: 22, fontSize: 15, lineHeight: 1.65, color: "var(--text-secondary)" }}>
+      <div className="caption" style={{ marginBottom: 6 }}>{title}</div>
       {children}
-    </div>
+    </section>
   );
 }
 
-function ReportLoader() {
+function List({ items, glyph, color }: { items: string[]; glyph: string; color: string }) {
   return (
-    <div style={{ padding: "40px 24px", display: "flex", flexDirection: "column", gap: 20 }}>
-      {[95, 80, 88, 70, 75].map((w, i) => (
-        <div key={i} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div
-            style={{
-              width: 60,
-              height: 8,
-              borderRadius: 2,
-              background: "var(--border)",
-              animation: "shimmer 1.4s ease-in-out infinite",
-            }}
-          />
-          <div
-            style={{
-              width: `${w}%`,
-              height: 10,
-              borderRadius: 2,
-              background: "var(--border)",
-              animation: "shimmer 1.4s ease-in-out infinite",
-            }}
-          />
+    <div className="tint" style={{ borderRadius: 16, overflow: "hidden" }}>
+      {items.map((s, i) => (
+        <div key={i} className="flex items-start gap-3 hairline-b last:border-b-0" style={{ padding: "10px 14px", fontSize: 14 }}>
+          <span style={{ color, fontWeight: 700, flexShrink: 0 }}>{glyph}</span>
+          <span>{s}</span>
         </div>
       ))}
-      <div
-        style={{
-          marginTop: 8,
-          fontSize: 10,
-          color: "var(--blue)",
-          opacity: 0.7,
-          letterSpacing: "0.8px",
-          textTransform: "uppercase",
-        }}
-      >
-        Generating brief...
-      </div>
     </div>
   );
 }

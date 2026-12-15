@@ -13,6 +13,7 @@ from app.services.market_data import (
 from app.services.cache import get_cached, set_cached
 from app.services.discovery import discover_setups
 from app.services.ivr import get_iv_rank
+from app.services.polygon_client import PolygonError
 from app.services.regime import classify_regime, offline_regime
 from app.services.volatility import get_rv_spread_simple
 
@@ -238,12 +239,14 @@ async def scan(req: ScanRequest, mock: int = Query(default=0)):
         }
         set_cached(cache_key, result)
         return result
+    except PolygonError as exc:
+        raise HTTPException(status_code=exc.status, detail=f"Polygon API error: {exc.message}")
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
-            status_code=exc.response.status_code,
-            detail=f"Polygon API error: {exc.response.text}",
+            status_code=502,
+            detail=f"Upstream error: HTTP {exc.response.status_code} from {exc.request.url.host}",
         )
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail=f"Network error: {exc}")
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}")

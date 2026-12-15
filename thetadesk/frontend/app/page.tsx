@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Header from "@/components/Header";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import Backdrop from "@/components/Backdrop";
+import Header, { AccountStats } from "@/components/Header";
+import Sidebar from "@/components/Sidebar";
+import TabBar, { type Tab } from "@/components/TabBar";
 import TickerTape from "@/components/TickerTape";
 import ScannerPanel from "@/components/ScannerPanel";
 import DetailPanel from "@/components/DetailPanel";
@@ -14,6 +17,10 @@ import type { Regime, Trade, FilterType, JournalEntry, Ticker } from "@/lib/type
 import type { ThesisResult } from "@/lib/api";
 
 const JOURNAL_KEY = "thetadesk_journal";
+const TABBAR_SPACE = "calc(96px + var(--safe-bottom))";
+
+// useLayoutEffect warns during SSR; fall back to useEffect on the server.
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export default function Dashboard() {
   const [activeTicker, setActiveTicker]   = useState<string>("SPY");
@@ -28,6 +35,22 @@ export default function Dashboard() {
   const [tickers, setTickers]             = useState<Ticker[]>(TICKERS);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [activeScanSkew, setActiveScanSkew] = useState<number | null>(null);
+
+  // Layout state
+  const [tab, setTab]             = useState<Tab>("setups");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [skipped, setSkipped]     = useState<Set<number>>(new Set());
+  const headerRef                 = useRef<HTMLDivElement>(null);
+  const [headerH, setHeaderH]     = useState(140);
+
+  // Track the floating iPhone/iPad header height so content can scroll beneath the glass.
+  useIsoLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeaderH(el.getBoundingClientRect().height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Load journal from localStorage after mount
   useEffect(() => {
@@ -58,6 +81,7 @@ export default function Dashboard() {
     let cancelled = false;
     setScanLoading(true);
     setScanError(null);
+    setSkipped(new Set());
 
     fetchRegime(activeTicker).then((r) => { if (!cancelled) setRegime(r); }).catch(() => {});
 
@@ -162,10 +186,11 @@ export default function Dashboard() {
     return () => { cancelled = true; };
   }, [selectedTrade?.id]);
 
+  const visibleTrades = trades.filter((t) => !skipped.has(t.id));
   const filteredTrades =
     filter === "ALL"
-      ? trades
-      : trades.filter((t) =>
+      ? visibleTrades
+      : visibleTrades.filter((t) =>
           filter === "BULL"
             ? t.bias === "bull"
             : filter === "BEAR"
@@ -174,47 +199,192 @@ export default function Dashboard() {
         );
 
   const activeTick = tickers.find((t) => t.sym === activeTicker) ?? tickers[0];
+  const detailTrade = selectedTrade && !skipped.has(selectedTrade.id) ? selectedTrade : filteredTrades[0] ?? null;
+
+  function selectTicker(sym: string) {
+    setActiveTicker(sym);
+    setFilter("ALL");
+    setTab("setups");
+  }
+
+  function selectTrade(t: Trade) {
+    setSelectedTrade(t);
+    setSheetOpen(true); // only visible on iPhone widths
+  }
+
+  function skipTrade() {
+    if (!detailTrade) return;
+    const id = detailTrade.id;
+    setSkipped((prev) => new Set(prev).add(id));
+    const next = filteredTrades.find((t) => t.id !== id);
+    if (next) setSelectedTrade(next);
+    setSheetOpen(false);
+  }
+
+  const detailProps = {
+    trade: detailTrade,
+    tickerPct: tickers.find((t) => t.sym === detailTrade?.sym)?.pct ?? activeTick.pct,
+    aiThesis,
+    thesisLoading,
+    regime,
+    onSave: handleSave,
+    onSkip: skipTrade,
+  };
+
+  const scannerProps = {
+    trades: filteredTrades,
+    selectedId: detailTrade?.id,
+    filter,
+    onFilterChange: setFilter,
+    onSelect: selectTrade,
+    loading: scanLoading,
+    error: scanError,
+  };
 
   return (
-    <div
-      className="grid h-screen overflow-hidden"
-      style={{ gridTemplateRows: "48px 44px 1fr" }}
-    >
-      <Header />
-      <TickerTape
-        tickers={tickers}
-        activeTicker={activeTicker}
-        onSelect={(sym) => {
-          setActiveTicker(sym);
-          setFilter("ALL");
-        }}
-      />
+    <>
+      <Backdrop />
+
+      {/* ═════════════ Mac / wide desktop (≥1024px) ═════════════ */}
       <div
-        className="grid overflow-hidden"
-        style={{ gridTemplateColumns: "308px 1fr 290px" }}
+        className="hidden lg:grid app-h relative z-10"
+        style={{ gridTemplateColumns: "252px minmax(0, 1fr)", gap: 12, padding: 12 }}
       >
-        <ScannerPanel
-          trades={filteredTrades}
-          selectedId={selectedTrade?.id}
-          filter={filter}
-          onFilterChange={setFilter}
-          onSelect={setSelectedTrade}
-          loading={scanLoading}
-          error={scanError}
+        <Sidebar
+          tab={tab}
+          onTab={setTab}
+          tickers={tickers}
+          activeTicker={activeTicker}
+          onTicker={selectTicker}
+          journalCount={journalEntries.length}
         />
-        <DetailPanel
-          trade={selectedTrade}
-          tickerPct={activeTick.pct}
-          aiThesis={aiThesis}
-          thesisLoading={thesisLoading}
-          regime={regime}
-          onSave={handleSave}
-        />
-        <div className="flex flex-col overflow-hidden">
-          <RulesPanel regime={regime} skew={activeScanSkew} />
-          <JournalPanel entries={journalEntries} />
-        </div>
+
+        {tab === "setups" ? (
+          <main
+            className="grid min-h-0 min-w-0 xl:[grid-template-columns:minmax(320px,360px)_minmax(0,1fr)_320px] [grid-template-columns:minmax(300px,340px)_minmax(0,1fr)]"
+            style={{ gap: 12 }}
+          >
+            <section className="glass rim min-h-0 overflow-hidden" style={{ borderRadius: "var(--r-xl)" }}>
+              <ScannerPanel {...scannerProps} contained title={`${activeTicker} Setups`} />
+            </section>
+            <section className="glass rim min-h-0 overflow-hidden" style={{ borderRadius: "var(--r-xl)" }}>
+              <DetailPanel {...detailProps} />
+            </section>
+            <aside className="glass rim min-h-0 overflow-hidden hidden xl:block" style={{ borderRadius: "var(--r-xl)" }}>
+              <div className="scroll h-full" style={{ padding: 16 }}>
+                <RulesPanel regime={regime} skew={activeScanSkew} />
+                <div style={{ height: 24 }} />
+                <JournalPanel entries={journalEntries} />
+              </div>
+            </aside>
+          </main>
+        ) : (
+          <main className="glass rim min-h-0 overflow-hidden" style={{ borderRadius: "var(--r-xl)" }}>
+            <div className="scroll h-full">
+              <div className="mx-auto anim-in" style={{ maxWidth: 760, padding: "28px 28px 40px" }}>
+                {tab === "risk" ? (
+                  <>
+                    <RulesPanel regime={regime} skew={activeScanSkew} large />
+                    <div className="caption" style={{ margin: "22px 0 8px 4px" }}>Account</div>
+                    <AccountStats columns={4} />
+                  </>
+                ) : (
+                  <JournalPanel entries={journalEntries} large />
+                )}
+              </div>
+            </div>
+          </main>
+        )}
       </div>
-    </div>
+
+      {/* ═════════════ iPhone / iPad (<1024px) ═════════════ */}
+      <div className="lg:hidden app-h relative z-10 overflow-hidden">
+        {/* Content scrolls beneath the floating glass header */}
+        <main
+          key={tab}
+          className={`absolute inset-0 ${tab === "setups" ? "scroll md:overflow-hidden" : "scroll"}`}
+        >
+          {tab === "setups" ? (
+            <div
+              className="safe-x md:grid md:h-full"
+              style={{
+                paddingTop: headerH + 14,
+                paddingBottom: TABBAR_SPACE,
+                gridTemplateColumns: "minmax(300px, 0.9fr) minmax(0, 1.1fr)",
+                gap: 12,
+              }}
+            >
+              {/* iPhone: list flows with the page */}
+              <div className="md:hidden">
+                <ScannerPanel {...scannerProps} />
+              </div>
+              {/* iPad: split view */}
+              <section className="hidden md:block glass rim min-h-0 overflow-hidden" style={{ borderRadius: "var(--r-xl)" }}>
+                <ScannerPanel {...scannerProps} contained />
+              </section>
+              <section className="hidden md:block glass rim min-h-0 overflow-hidden" style={{ borderRadius: "var(--r-xl)" }}>
+                <DetailPanel {...detailProps} />
+              </section>
+            </div>
+          ) : (
+            <div
+              className="safe-x mx-auto anim-in"
+              style={{ maxWidth: 720, paddingTop: headerH + 14, paddingBottom: TABBAR_SPACE }}
+            >
+              {tab === "risk" ? (
+                <>
+                  <RulesPanel regime={regime} skew={activeScanSkew} large />
+                  <div className="caption" style={{ margin: "22px 0 8px 4px" }}>Account</div>
+                  <AccountStats columns={2} />
+                </>
+              ) : (
+                <JournalPanel entries={journalEntries} large />
+              )}
+            </div>
+          )}
+        </main>
+
+        {/* Floating glass header */}
+        <header
+          ref={headerRef}
+          className="glass absolute top-0 left-0 right-0 z-30 safe-x"
+          style={{
+            paddingTop: "var(--safe-top)",
+            paddingBottom: 10,
+            borderTop: "none",
+            borderLeft: "none",
+            borderRight: "none",
+            borderRadius: "0 0 var(--r-lg) var(--r-lg)",
+          }}
+        >
+          <Header />
+          {tab !== "journal" && (
+            <TickerTape tickers={tickers} activeTicker={activeTicker} onSelect={selectTicker} />
+          )}
+        </header>
+
+        <TabBar tab={tab} onChange={setTab} badges={{ journal: journalEntries.length || undefined }} />
+
+        {/* iPhone detail sheet */}
+        {sheetOpen && tab === "setups" && detailTrade && (
+          <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+            <div className="absolute inset-0 scrim-in" style={{ background: "var(--scrim)" }} onClick={() => setSheetOpen(false)} />
+            <div
+              className="glass-thick rim relative sheet-in flex flex-col"
+              style={{
+                height: "calc(100dvh - var(--safe-top) - 10px)",
+                borderRadius: "var(--r-xl) var(--r-xl) 0 0",
+                borderBottom: "none",
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${detailTrade.sym} ${detailTrade.strategy}`}
+            >
+              <DetailPanel {...detailProps} onClose={() => setSheetOpen(false)} />
+            </div>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
