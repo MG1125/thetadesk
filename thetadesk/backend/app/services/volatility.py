@@ -1,11 +1,11 @@
 import asyncio
 import math
-import httpx
 import numpy as np
 from datetime import datetime, timedelta
 from polygon import RESTClient
 from app.services.cache import get_cached, set_cached
 from app.config import POLYGON_API_KEY
+from app.services.polygon_client import get_daily_closes
 
 _POLYGON_BASE = "https://api.polygon.io"
 
@@ -121,17 +121,7 @@ async def get_rv_spread_simple(symbol: str, current_iv: float) -> dict:
     rv: float | None = cached["rv"] if cached else None
 
     if rv is None:
-        today      = datetime.today()
-        end_date   = today.strftime("%Y-%m-%d")
-        start_date = (today - timedelta(days=60)).strftime("%Y-%m-%d")
-
-        url = f"{_POLYGON_BASE}/v2/aggs/ticker/{symbol}/range/1/day/{start_date}/{end_date}"
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            r = await client.get(url, params={"apiKey": POLYGON_API_KEY, "limit": 60, "sort": "asc"})
-            r.raise_for_status()
-
-        results = r.json().get("results") or []
-        closes  = [bar["c"] for bar in results][-31:]
+        closes = (await get_daily_closes(symbol))[-31:]
 
         if len(closes) < 2:
             return {"symbol": symbol, "rv": 0.0, "iv": current_iv,
