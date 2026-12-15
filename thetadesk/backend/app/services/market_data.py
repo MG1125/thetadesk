@@ -2,7 +2,7 @@
 Market data service.
 
 Price:         Polygon.io daily aggs via polygon_client (one cached call per ticker)
-Options chain: Polygon snapshot if the plan allows, else Cboe delayed quotes,
+Options chain: Polygon snapshot if the plan allows, else Tradier, else Cboe,
                else yfinance (Greeks via Black-Scholes from market IV)
 
 Upgrade path: once Polygon account reaches "Options Starter", swap the
@@ -19,7 +19,7 @@ from typing import Any
 
 import yfinance as yf
 
-from app.services import cboe
+from app.services import cboe, tradier
 from app.services import polygon as polygon_options
 from app.services.polygon_client import PolygonError, get_daily_closes
 
@@ -216,10 +216,8 @@ async def _chain_from_polygon(ticker: str, current_price: float) -> list[dict[st
     return contracts
 
 
-async def _chain_from_cboe(ticker: str, current_price: float) -> list[dict[str, Any]]:
-    rows = await cboe.get_chain_rows(
-        ticker, 25, 50, current_price * 0.90, current_price * 1.10,
-    )
+def _with_greeks(rows: list[dict[str, Any]], current_price: float) -> list[dict[str, Any]]:
+    """Add Black-Scholes Greeks (from each row's IV) and the underlying price."""
     contracts: list[dict[str, Any]] = []
     for row in rows:
         iv = row["iv"]
@@ -241,12 +239,29 @@ async def _chain_from_cboe(ticker: str, current_price: float) -> list[dict[str, 
     return sorted(contracts, key=lambda c: (c["expiration_date"], c["strike"] or 0))
 
 
+async def _chain_from_tradier(ticker: str, current_price: float) -> list[dict[str, Any]]:
+    if not tradier.enabled():
+        raise RuntimeError("TRADIER_API_TOKEN is not set (skipped)")
+    rows = await tradier.get_chain_rows(
+        ticker, current_price, 25, 50, current_price * 0.90, current_price * 1.10, RISK_FREE,
+    )
+    return _with_greeks(rows, current_price)
+
+
+async def _chain_from_cboe(ticker: str, current_price: float) -> list[dict[str, Any]]:
+    rows = await cboe.get_chain_rows(
+        ticker, 25, 50, current_price * 0.90, current_price * 1.10,
+    )
+    return _with_greeks(rows, current_price)
+
+
 async def get_options_chain_with_source(
     ticker: str, current_price: float
 ) -> tuple[list[dict[str, Any]], str]:
     """
     Options chain from the first source that works:
-    Polygon snapshot (paid options plan) -> Cboe delayed quotes (free) -> yfinance.
+    Polygon snapshot (paid options plan) -> Tradier (token set) ->
+    Cboe delayed quotes -> yfinance. Cboe and Yahoo block most cloud hosts.
     Returns (contracts, source name).
     """
     ticker    = ticker.upper()
@@ -260,6 +275,7 @@ async def get_options_chain_with_source(
 
     failures: list[str] = []
     for name, fetch in (("polygon", _chain_from_polygon),
+                        ("tradier", _chain_from_tradier),
                         ("cboe", _chain_from_cboe),
                         ("yfinance", _yf)):
         try:
